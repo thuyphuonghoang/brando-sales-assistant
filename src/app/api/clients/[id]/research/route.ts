@@ -1,6 +1,7 @@
 import { loadClientFor, requireUser } from "@/server/auth";
 import { adminDb } from "@/server/firebase-admin";
 import { ConfigError } from "@/server/google";
+import { findOnMapsViaGemini } from "@/server/google/maps-gemini";
 import { findBusiness, findCompetitors } from "@/server/google/places";
 import { researchOnGoogle } from "@/server/google/web-search";
 import { handle } from "@/server/http";
@@ -23,8 +24,14 @@ export const POST = handle(async (_req: Request, ctx: RouteContext<"/api/clients
       const competitors = place ? await findCompetitors(place, 5) : [];
       return { place, competitors, mapsError: null as string | null };
     } catch (e) {
-      if (e instanceof ConfigError) return { place: null, competitors: [], mapsError: "Chưa cấu hình khoá Google Places — sales nhập tay số liệu Maps." };
-      throw e;
+      if (!(e instanceof ConfigError)) throw e;
+      // Chưa có khoá Places → nhờ Gemini đọc Google Maps (miễn phí, số liệu có thể lệch).
+      try {
+        const r = await findOnMapsViaGemini({ name: client.name, mapsUrl: client.inputs.mapsUrl });
+        return { ...r, mapsError: null as string | null };
+      } catch (e2) {
+        return { place: null, competitors: [], mapsError: (e2 as Error).message || "Không đọc được Google Maps — sales nhập tay số liệu Maps." };
+      }
     }
   })();
   const site = client.inputs.website ? auditWebsite(client.inputs.website) : Promise.resolve(null);

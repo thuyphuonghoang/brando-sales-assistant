@@ -1,12 +1,13 @@
 import "server-only";
 // Gemini: tổng hợp research → nhận định. Đầu ra luôn đi qua enforceStatsLibrary
 // (loại số liệu không có trong STATS_SHEET) trước khi lưu.
-import { GoogleGenAI } from "@google/genai";
 import { enforceStatsLibrary, scoreFromScorecard } from "@/lib/stats-guard";
 import type { Assessment, CheckResult, Client, Industry, StatItem } from "@/lib/types";
+import { GEMINI_FALLBACK_MODELS } from "@/lib/gemini-models";
+import { generateWithFallback } from "./genai";
 import { googleMode, requireEnv } from "./index";
 
-export const geminiModel = () => process.env.GEMINI_MODEL || "gemini-2.5-flash";
+export const geminiModel = () => process.env.GEMINI_MODEL || GEMINI_FALLBACK_MODELS[0];
 
 const RESULT_VALUES: CheckResult[] = ["Đạt", "Chưa đạt", "Không rõ"];
 
@@ -123,17 +124,15 @@ export function finalizeAssessment(raw: Omit<Assessment, "score" | "stats" | "sc
   return enforceStatsLibrary(a, input.stats);
 }
 
-export async function generateAssessment(input: AssessInput): Promise<Assessment> {
-  if (googleMode() === "mock") return finalizeAssessment(mockRaw(input), input);
-  const ai = new GoogleGenAI({ apiKey: requireEnv("GEMINI_API_KEY") });
-  const res = await ai.models.generateContent({
-    model: geminiModel(),
+export async function generateAssessment(input: AssessInput): Promise<{ assessment: Assessment; model: string }> {
+  if (googleMode() === "mock") return { assessment: finalizeAssessment(mockRaw(input), input), model: geminiModel() };
+  const { res, model } = await generateWithFallback(requireEnv("GEMINI_API_KEY"), process.env.GEMINI_MODEL, {
     contents: buildPrompt(input),
-    config: { responseMimeType: "application/json", responseJsonSchema: responseSchema, temperature: 0.3 },
+    config: { responseMimeType: "application/json", responseJsonSchema: responseSchema },
   });
   const text = res.text;
   if (!text) throw new Error("Gemini không trả về nội dung");
-  return finalizeAssessment(JSON.parse(text), input);
+  return { assessment: finalizeAssessment(JSON.parse(text), input), model };
 }
 
 // ---------- Mock: nhận định giả lập có chủ đích chèn 1 câu có số liệu "bịa" để kiểm tra bộ lọc ----------

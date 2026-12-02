@@ -1,8 +1,6 @@
 // Tra Google bằng Gemini (Grounding with Google Search): phần thuần (dựng câu lệnh, đọc nguồn) dùng chung cho server và test.
 import type { Client, WebResearch } from "./types";
 
-/** Model mặc định cho tra Google. gemini-2.5-flash còn được tra Google miễn phí (tối đa 500 lượt/ngày, gói miễn phí). */
-export const DEFAULT_SEARCH_MODEL = "gemini-2.5-flash";
 
 export function buildSearchPrompt(client: Pick<Client, "name" | "industry" | "inputs">): string {
   const kenh = Object.entries(client.inputs)
@@ -48,9 +46,13 @@ export function readGrounding(meta: GroundingLike | undefined | null): Pick<WebR
 
 /** Lỗi khi gọi Gemini → câu báo dễ hiểu cho sales. */
 export function searchErrorMessage(status: number | undefined, message: string): string {
+  // Gói miễn phí của khoá Gemini mới không có tra Google/Maps (chỉ gói trả phí: 5.000 lượt/tháng miễn phí).
+  if (/free.?tier|billing|limit:\s*0\b|not (available|supported|enabled)|paid/i.test(message))
+    return "Khoá Gemini đang ở gói miễn phí nên chưa tra Google được — admin cần bật thanh toán cho khoá trong Google AI Studio (5.000 lượt tra/tháng miễn phí, sau đó 14 USD/1.000 lượt).";
   if (status === 429 || /quota|RESOURCE_EXHAUSTED/i.test(message))
-    return "Hết lượt tra Google miễn phí của Gemini (giới hạn theo phút/ngày) — thử lại sau.";
+    return "Hết lượt gọi Gemini (giới hạn theo phút/ngày) — thử lại sau.";
   if (status === 400 && /api key/i.test(message)) return "Khoá GEMINI_API_KEY không hợp lệ — admin kiểm tra lại khoá.";
   if (status === 403) return "Khoá Gemini không có quyền dùng tra Google — admin kiểm tra lại khoá.";
+  if (status === 404) return "Không có model Gemini nào dùng được với khoá này — admin đặt GEMINI_SEARCH_MODEL.";
   return "Không tra được Google lúc này — thử lại sau.";
 }
