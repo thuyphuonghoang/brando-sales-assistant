@@ -40,7 +40,7 @@ Chạy một test: `npx vitest run tests/unit -t "tính tiền"` hoặc `npm run
    - `{{client_name}} {{client_industry}} {{client_address}} {{client_phone}} {{quote_number}} {{issue_date}} {{valid_until}} {{validity_days}} {{owner_name}} {{owner_email}}`
    - `{{subtotal}} {{discount_percent}} {{discount_amount}} {{vat_percent}} {{vat_amount}} {{total}} {{benefits}} {{payment_terms}} {{timeline}}`
    - Một bảng có **một hàng** chứa `{{item_name}} {{item_desc}} {{item_qty}} {{item_unit_price}} {{item_amount}}` — hàng này được nhân bản theo số hạng mục.
-6. **Places API (New)** → `PLACES_API_KEY`; **Gemini** → `GEMINI_API_KEY` (`GEMINI_MODEL` mặc định `gemini-2.5-flash`).
+6. **Places API (New)** → `PLACES_API_KEY`; **Gemini** → `GEMINI_API_KEY` (tạo tại https://aistudio.google.com/apikey; `GEMINI_MODEL` mặc định `gemini-2.5-flash`). Cùng khoá này dùng để **tra Google** ở bước Thu thập (`GEMINI_SEARCH_MODEL`, mặc định `gemini-2.5-flash`: gói miễn phí được tra Google tối đa 500 lượt/ngày; gói trả phí 1.500 lượt/ngày miễn phí rồi tính tiền). Thiếu khoá hoặc hết lượt thì phần tra Google báo lỗi, các phần thu thập khác vẫn chạy.
 7. **Email** (@nhắc tên, mời hỗ trợ, chờ duyệt chiết khấu): cài Firebase Extension *Trigger Email from Firestore* trỏ vào collection `mail`.
 8. **Hosting**: Firebase App Hosting (hoặc Cloud Run). Đặt các biến trong `.env.example` làm secrets/env; `GOOGLE_MODE=live`, `NEXT_PUBLIC_USE_EMULATORS=false`, bỏ `FIRESTORE_EMULATOR_HOST` / `FIREBASE_AUTH_EMULATOR_HOST`.
 

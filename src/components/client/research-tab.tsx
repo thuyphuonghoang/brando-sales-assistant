@@ -9,6 +9,7 @@ import { EditableField } from "@/components/editable-field";
 import { SourceBadge } from "@/components/source-badge";
 import { StandardScoreCard } from "./standard-score";
 import { WebsiteCard } from "./website-card";
+import { WebResearchCard } from "./web-research-card";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -121,7 +122,7 @@ export function ResearchTab({ client, locks }: { client: Client; locks: Record<s
   const run = async () => {
     setBusy(true);
     try {
-      const r = await api<{ found: boolean; competitors: number; website: boolean; mapsError: string | null }>(
+      const r = await api<{ found: boolean; competitors: number; website: boolean; mapsError: string | null; webSearch: boolean; webSearchError: string | null }>(
         `/api/clients/${client.id}/research`,
         "POST",
       );
@@ -129,6 +130,8 @@ export function ResearchTab({ client, locks }: { client: Client; locks: Record<s
       else if (r.found) toast.success(`Đã thu thập hồ sơ Google và ${r.competitors} đối thủ`);
       else toast.warning("Không tìm thấy doanh nghiệp trên Google Maps — kiểm tra tên hoặc link Maps");
       if (r.website) toast.success("Đã khám website");
+      if (r.webSearch) toast.success("Đã tra Google");
+      else if (r.webSearchError) toast.warning(r.webSearchError);
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -143,7 +146,7 @@ export function ResearchTab({ client, locks }: { client: Client; locks: Record<s
         <CardHeader>
           <CardTitle>Kênh khai báo</CardTitle>
           <CardDescription>
-            Google Maps lấy qua API chính thức (Google Places); website được mở như một trình duyệt để kiểm tra trang chủ. Không scrape mạng xã hội.
+            Google Maps lấy qua API chính thức (Google Places); website được mở như một trình duyệt để kiểm tra trang chủ; Gemini tra Google để tìm thêm thông tin công khai. Không scrape mạng xã hội.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -223,6 +226,8 @@ export function ResearchTab({ client, locks }: { client: Client; locks: Record<s
       </Card>
 
       {client.inputs.website && <WebsiteCard audit={client.website ?? null} />}
+
+      <WebResearchCard data={client.webResearch ?? null} />
 
       <StandardScoreCard client={client} />
 

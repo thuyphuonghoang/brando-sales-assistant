@@ -76,6 +76,7 @@ function buildPrompt({ client, industry, stats, problemCodes }: AssessInput): st
     doanh_nghiep: { ten: client.name, nganh: client.industry, kenh_khai_bao: client.inputs },
     du_lieu_thu_thap_google: client.place ?? "Không rõ",
     kham_website: client.website ?? "Không rõ",
+    tra_google: client.webResearch?.summary || "Không rõ",
     doi_thu_thu_thap: client.competitors ?? [],
     sales_nhap: client.business,
     ghi_chu_noi_bo: client.sections,
@@ -105,7 +106,8 @@ QUY TẮC BẮT BUỘC:
 - TUYỆT ĐỐI không viết bất kỳ con số, phần trăm, số liệu thống kê nào ngoài thư viện số liệu ở trên.
   Không nhắc lại số sao, số đánh giá, số ảnh — hệ thống tự hiển thị các số đó.
 - Khi dùng số liệu từ thư viện, ghi id vào statIds của vấn đề tương ứng.
-- Thiếu dữ liệu thì ghi "Không rõ", không suy đoán.`;
+- Thiếu dữ liệu thì ghi "Không rõ", không suy đoán.
+- "tra_google" là tóm tắt tìm trên Google, có thể nhầm doanh nghiệp trùng tên: chỉ dùng khi khớp với các dữ liệu khác.`;
 }
 
 /** Chuẩn hoá đầu ra AI: đủ mục checklist, problem_code hợp lệ, tính điểm, lọc số liệu. */
