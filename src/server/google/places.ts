@@ -99,7 +99,7 @@ export function nameFromMapsUrl(url?: string): string | undefined {
 }
 
 /** Mở link rút gọn (maps.app.goo.gl) để lấy link đầy đủ có tên + toạ độ. Lỗi thì trả lại link cũ. */
-async function expandMapsUrl(url: string): Promise<string> {
+export async function expandMapsUrl(url: string): Promise<string> {
   let current = url;
   for (let i = 0; i < 5 && isShortMapsUrl(current); i++) {
     try {

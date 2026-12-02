@@ -77,6 +77,9 @@ export interface PlaceInfo {
   actionButtons?: string[];
   location?: { lat: number; lng: number };
   primaryType?: string;
+  /** Nguồn: "places" = Google Places API (chính xác); "gemini-maps" = Gemini đọc Google Maps (miễn phí, số liệu có thể lệch). */
+  source?: "places" | "gemini-maps";
+  googleMapsUri?: string;
 }
 
 /** Kết quả tra Google bằng Gemini (Grounding with Google Search), nhãn "Thu thập". */
