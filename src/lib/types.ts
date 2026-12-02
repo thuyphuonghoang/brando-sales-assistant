@@ -79,6 +79,19 @@ export interface PlaceInfo {
   primaryType?: string;
 }
 
+/** Kết quả tra Google bằng Gemini (Grounding with Google Search), nhãn "Thu thập". */
+export interface WebResearch {
+  /** Tóm tắt những gì tìm được trên Google; rỗng khi lỗi. */
+  summary: string;
+  /** Các trang Google dùng làm nguồn (link chuyển hướng của Google + tên miền). */
+  sources: { title: string; url: string }[];
+  /** Các câu Gemini đã tìm trên Google. */
+  queries: string[];
+  model: string;
+  checkedAt: number;
+  error?: string;
+}
+
 /** Kết quả khám website của khách (nhãn "Thu thập"). */
 export interface WebsiteAudit {
   url: string;
@@ -134,6 +147,8 @@ export interface Client {
   place?: PlaceInfo | null;
   competitors?: PlaceInfo[];
   website?: WebsiteAudit | null;
+  /** Tra Google (Gemini + Google Search) về doanh nghiệp: báo chí, mạng xã hội, đánh giá ngoài Maps. */
+  webResearch?: WebResearch | null;
   /** Lý do không thu thập được Google Maps (vd. chưa có khoá Places). */
   mapsError?: string | null;
   researchedAt?: number | null;
