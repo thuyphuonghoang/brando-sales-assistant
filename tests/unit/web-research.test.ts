@@ -33,3 +33,20 @@ describe("tra Google bằng Gemini", () => {
     expect(searchErrorMessage(500, "boom")).toContain("thử lại");
   });
 });
+
+describe("chọn model Gemini", async () => {
+  const { modelCandidates } = await import("@/lib/gemini-models");
+  it("ưu tiên model đặt trong env, rồi model vừa chạy được, rồi danh sách dự phòng, không trùng", () => {
+    expect(modelCandidates(undefined, null)).toEqual(["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash"]);
+    expect(modelCandidates("gemini-3.6-flash", "gemini-3.1-flash-lite")).toEqual([
+      "gemini-3.6-flash",
+      "gemini-3.1-flash-lite",
+      "gemini-3.5-flash-lite",
+      "gemini-2.5-flash",
+    ]);
+  });
+  it("báo cần bật thanh toán khi gói miễn phí không có tra Google", () => {
+    expect(searchErrorMessage(400, "Search grounding is not supported on the free tier")).toContain("bật thanh toán");
+    expect(searchErrorMessage(429, "Quota exceeded ... limit: 0, model: gemini-3.5-flash-lite")).toContain("bật thanh toán");
+  });
+});

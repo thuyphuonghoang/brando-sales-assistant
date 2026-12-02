@@ -3,7 +3,7 @@ import { enforceStatsLibrary, scoreFromScorecard } from "@/lib/stats-guard";
 import type { Assessment, AssessmentDoc } from "@/lib/types";
 import { HttpError, loadClientFor, requireUser } from "@/server/auth";
 import { adminDb } from "@/server/firebase-admin";
-import { generateAssessment, geminiModel } from "@/server/google/gemini";
+import { generateAssessment } from "@/server/google/gemini";
 import { loadCatalog } from "@/server/google/sheets";
 import { handle } from "@/server/http";
 import { logActivity } from "@/server/mail";
@@ -26,8 +26,8 @@ export const POST = handle(async (_req: Request, ctx: RouteContext<"/api/clients
   ];
   if (problemCodes.length === 0) throw new HttpError(400, "RULES_SHEET chưa có problem_code nào");
 
-  const ai = await generateAssessment({ client, industry, stats, problemCodes });
-  const doc: AssessmentDoc = { ai, edited: null, model: geminiModel(), generatedAt: Date.now(), generatedBy: user.uid };
+  const { assessment: ai, model } = await generateAssessment({ client, industry, stats, problemCodes });
+  const doc: AssessmentDoc = { ai, edited: null, model, generatedAt: Date.now(), generatedBy: user.uid };
   await docRef(id).set(doc);
   await adminDb()
     .collection("clients")

@@ -1,15 +1,18 @@
 import "server-only";
 // Tra Google về doanh nghiệp bằng Gemini Flash + công cụ Google Search (Grounding).
 // Lỗi (thiếu khoá, hết lượt miễn phí…) không chặn bước thu thập: trả về WebResearch có `error`.
-import { ApiError, GoogleGenAI } from "@google/genai";
-import { buildSearchPrompt, DEFAULT_SEARCH_MODEL, readGrounding, searchErrorMessage } from "@/lib/web-research";
+import { ApiError } from "@google/genai";
+import { GEMINI_FALLBACK_MODELS } from "@/lib/gemini-models";
+import { buildSearchPrompt, readGrounding, searchErrorMessage } from "@/lib/web-research";
 import type { Client, WebResearch } from "@/lib/types";
+import { generateWithFallback } from "./genai";
 import { googleMode } from "./index";
 
-export const searchModel = () => process.env.GEMINI_SEARCH_MODEL || DEFAULT_SEARCH_MODEL;
+/** Model ưu tiên cho tra Google/Maps; không đặt thì dùng danh sách dự phòng. */
+export const searchModel = () => process.env.GEMINI_SEARCH_MODEL || GEMINI_FALLBACK_MODELS[0];
 
 export async function researchOnGoogle(client: Client): Promise<WebResearch> {
-  const model = searchModel();
+  let model = searchModel();
   const checkedAt = Date.now();
   if (googleMode() === "mock") return mockResearch(client, model, checkedAt);
   const apiKey = process.env.GEMINI_API_KEY;
@@ -17,12 +20,11 @@ export async function researchOnGoogle(client: Client): Promise<WebResearch> {
     return { summary: "", sources: [], queries: [], model, checkedAt, error: "Chưa cấu hình GEMINI_API_KEY — admin cần thêm khoá Gemini để tra Google." };
   }
   try {
-    const ai = new GoogleGenAI({ apiKey });
-    const res = await ai.models.generateContent({
-      model,
+    const { res, model: used } = await generateWithFallback(apiKey, process.env.GEMINI_SEARCH_MODEL, {
       contents: buildSearchPrompt(client),
-      config: { tools: [{ googleSearch: {} }], temperature: 0.2, httpOptions: { timeout: 45_000 } },
+      config: { tools: [{ googleSearch: {} }], httpOptions: { timeout: 45_000 } },
     });
+    model = used;
     const summary = res.text?.trim() ?? "";
     const { sources, queries } = readGrounding(res.candidates?.[0]?.groundingMetadata);
     if (!summary) return { summary: "", sources, queries, model, checkedAt, error: "Gemini không trả về nội dung." };
