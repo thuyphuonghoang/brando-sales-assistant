@@ -1,5 +1,6 @@
 import "server-only";
 // Google Places API (New). Chỉ dùng API chính thức — KHÔNG scrape bất kỳ nền tảng nào.
+import { distanceMeters, isGoogleHost, isShortMapsUrl, parseMapsUrl } from "@/lib/maps-url";
 import type { PlaceInfo } from "@/lib/types";
 import { googleMode, requireEnv } from "./index";
 
@@ -94,26 +95,72 @@ async function call<T>(path: string, init: RequestInit & { fieldMask: string }):
 
 /** Lấy tên địa điểm từ link Google Maps dạng .../maps/place/<tên>/... nếu có. */
 export function nameFromMapsUrl(url?: string): string | undefined {
-  if (!url) return undefined;
-  const m = url.match(/\/maps\/place\/([^/@?]+)/);
-  return m ? decodeURIComponent(m[1].replace(/\+/g, " ")) : undefined;
+  return parseMapsUrl(url).name;
 }
 
-export async function findBusiness(query: { name: string; mapsUrl?: string; area?: string }): Promise<PlaceInfo | null> {
-  if (googleMode() === "mock") return mockPlace(query.name);
-  const textQuery = [nameFromMapsUrl(query.mapsUrl) ?? query.name, query.area].filter(Boolean).join(" ");
-  const found = await call<{ places?: { id: string }[] }>("/places:searchText", {
-    method: "POST",
-    fieldMask: "places.id",
-    body: JSON.stringify({ textQuery, languageCode: "vi", regionCode: "VN", pageSize: 1 }),
-  });
-  const id = found.places?.[0]?.id;
-  if (!id) return null;
-  const detail = await call<RawPlace>(`/places/${id}?languageCode=vi&regionCode=VN`, {
+/** Mở link rút gọn (maps.app.goo.gl) để lấy link đầy đủ có tên + toạ độ. Lỗi thì trả lại link cũ. */
+async function expandMapsUrl(url: string): Promise<string> {
+  let current = url;
+  for (let i = 0; i < 5 && isShortMapsUrl(current); i++) {
+    try {
+      const res = await fetch(current, { method: "GET", redirect: "manual", signal: AbortSignal.timeout(8000) });
+      const next = res.headers.get("location");
+      if (!next) break;
+      const abs = new URL(next, current).href;
+      if (!isGoogleHost(abs)) break;
+      current = abs;
+    } catch {
+      break;
+    }
+  }
+  return current;
+}
+
+async function placeDetail(id: string): Promise<PlaceInfo> {
+  const detail = await call<RawPlace>(`/places/${encodeURIComponent(id)}?languageCode=vi&regionCode=VN`, {
     method: "GET",
     fieldMask: DETAIL_FIELDS.join(","),
   });
   return toPlaceInfo(detail);
+}
+
+/**
+ * Tìm đúng doanh nghiệp: ưu tiên place_id trong link; nếu link có toạ độ ghim thì tìm quanh đó và chọn
+ * kết quả gần ghim nhất (tránh ra chi nhánh khác hoặc doanh nghiệp trùng tên ở tỉnh khác).
+ */
+export async function findBusiness(query: { name: string; mapsUrl?: string; area?: string }): Promise<PlaceInfo | null> {
+  if (googleMode() === "mock") return mockPlace(query.name);
+  const link = query.mapsUrl ? parseMapsUrl(await expandMapsUrl(query.mapsUrl.trim())) : {};
+  if (link.placeId) {
+    try {
+      return await placeDetail(link.placeId);
+    } catch {
+      // place_id cũ/không hợp lệ → tìm theo tên + toạ độ bên dưới.
+    }
+  }
+  const hasPin = link.lat != null && link.lng != null;
+  const textQuery = [link.name ?? query.name, query.area].filter(Boolean).join(" ");
+  const found = await call<{ places?: { id: string; location?: { latitude: number; longitude: number } }[] }>("/places:searchText", {
+    method: "POST",
+    fieldMask: "places.id,places.location",
+    body: JSON.stringify({
+      textQuery,
+      languageCode: "vi",
+      regionCode: "VN",
+      pageSize: hasPin ? 10 : 1,
+      ...(hasPin ? { locationBias: { circle: { center: { latitude: link.lat, longitude: link.lng }, radius: 1000 } } } : {}),
+    }),
+  });
+  const places = found.places ?? [];
+  let pick = places[0];
+  if (hasPin && pick) {
+    // Giữ kết quả Google xếp đầu nếu nằm sát ghim; nếu lệch xa (chi nhánh/doanh nghiệp trùng tên) thì lấy kết quả gần ghim nhất.
+    const pin = { lat: link.lat!, lng: link.lng! };
+    const dist = (p: (typeof places)[number]) => (p.location ? distanceMeters(pin, { lat: p.location.latitude, lng: p.location.longitude }) : Infinity);
+    if (dist(pick) > 300) pick = places.reduce((best, p) => (dist(p) < dist(best) ? p : best), pick);
+  }
+  const id = pick?.id;
+  return id ? placeDetail(id) : null;
 }
 
 export async function findCompetitors(place: PlaceInfo, max = 5): Promise<PlaceInfo[]> {

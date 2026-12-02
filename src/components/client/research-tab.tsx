@@ -203,7 +203,7 @@ export function ResearchTab({ client, locks }: { client: Client; locks: Record<s
                       <TableCell>{client.place.name} (khách)</TableCell>
                       <TableCell>{client.place.rating ?? "Không rõ"}</TableCell>
                       <TableCell>{client.place.reviewCount ?? "Không rõ"}</TableCell>
-                      <TableCell>{client.place.photoCount ?? "Không rõ"}</TableCell>
+                      <TableCell>{client.place.photoCount != null ? (client.place.photoCount >= 10 ? "≥ 10" : client.place.photoCount) : "Không rõ"}</TableCell>
                       <TableCell>{client.place.website ? "Có" : "Không"}</TableCell>
                     </TableRow>
                   )}
@@ -212,7 +212,7 @@ export function ResearchTab({ client, locks }: { client: Client; locks: Record<s
                       <TableCell>{c.name}</TableCell>
                       <TableCell>{c.rating ?? "Không rõ"}</TableCell>
                       <TableCell>{c.reviewCount ?? "Không rõ"}</TableCell>
-                      <TableCell>{c.photoCount ?? "Không rõ"}</TableCell>
+                      <TableCell>{c.photoCount != null ? (c.photoCount >= 10 ? "≥ 10" : c.photoCount) : "Không rõ"}</TableCell>
                       <TableCell>{c.website ? "Có" : "Không"}</TableCell>
                     </TableRow>
                   ))}
