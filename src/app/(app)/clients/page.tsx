@@ -6,9 +6,10 @@ import { collection, query, where, type Query } from "firebase/firestore";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { firebase } from "@/lib/firebase/client";
-import { CLIENT_STATUS_LABELS, type Client, type ClientStatus } from "@/lib/types";
+import { CLIENT_STATUS_LABELS, isApproved, type Client, type ClientStatus } from "@/lib/types";
 import { useCatalog, useQuery, useUsers } from "@/hooks/firestore";
 import { useAuth } from "@/components/auth-provider";
+import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -66,16 +67,33 @@ export default function ClientsPage() {
       (!status || c.status === status) &&
       (!search || c.name.toLowerCase().includes(search.toLowerCase())),
   );
-  const select = "rounded-md border bg-background px-2 py-1.5 text-sm";
+  const select =
+    "h-9 rounded-lg border border-input bg-card px-2.5 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30";
+  const stats = [
+    { label: "Tổng khách hàng", value: clients.length },
+    { label: "Đang research", value: clients.filter((c) => c.status === "research").length },
+    { label: "Đã báo giá", value: clients.filter((c) => c.status === "quoted").length },
+    { label: "Đã chốt", value: clients.filter((c) => c.status === "won").length, highlight: true },
+  ];
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold">Khách hàng</h1>
-        <Button onClick={() => setOpen(true)}>+ Khách hàng mới</Button>
+    <div className="space-y-6">
+      <PageHeader
+        title="Khách hàng"
+        description="Research, nhận định và báo giá cho khách hàng bạn phụ trách."
+        action={<Button size="lg" onClick={() => setOpen(true)}>+ Khách hàng mới</Button>}
+      />
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {stats.map((s) => (
+          <div key={s.label} className="rounded-xl bg-card p-4 ring-1 ring-foreground/8">
+            <div className="text-xs font-medium text-muted-foreground">{s.label}</div>
+            <div className={s.highlight ? "brand-text mt-1 text-3xl font-bold" : "mt-1 text-3xl font-bold"}>{loading ? "–" : s.value}</div>
+          </div>
+        ))}
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 rounded-xl bg-card p-3 ring-1 ring-foreground/8">
         <Input className="w-full sm:w-56" placeholder="Tìm theo tên…" value={search} onChange={(e) => setSearch(e.target.value)} />
         <select className={select} value={industry} onChange={(e) => setIndustry(e.target.value)} aria-label="Lọc ngành">
           <option value="">Mọi ngành</option>
@@ -87,7 +105,7 @@ export default function ClientsPage() {
         </select>
         <select className={select} value={owner} onChange={(e) => setOwner(e.target.value)} aria-label="Lọc người phụ trách">
           <option value="">Mọi người phụ trách</option>
-          {users.map((u) => (
+          {users.filter(isApproved).map((u) => (
             <option key={u.uid} value={u.uid}>
               {u.displayName}
             </option>
@@ -103,7 +121,7 @@ export default function ClientsPage() {
         </select>
       </div>
 
-      <div className="rounded-lg border">
+      <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/8">
         <Table>
           <TableHeader>
             <TableRow>
@@ -132,7 +150,7 @@ export default function ClientsPage() {
             {filtered.map((c) => (
               <TableRow key={c.id}>
                 <TableCell>
-                  <Link href={`/clients/${c.id}`} className="font-medium hover:underline">
+                  <Link href={`/clients/${c.id}`} className="font-medium hover:text-primary hover:underline">
                     {c.name}
                   </Link>
                   <div className="text-xs text-muted-foreground sm:hidden">{c.industry}</div>
@@ -179,7 +197,7 @@ function SyncIndustriesHint() {
     }
   };
   return (
-    <div className="space-y-1 text-xs text-amber-600">
+    <div className="space-y-1 text-xs text-amber-700">
       <p>Chưa có danh sách ngành.</p>
       <Button type="button" size="xs" variant="outline" onClick={run} disabled={busy} data-testid="sync-industries">
         {busy ? "Đang đồng bộ…" : "Đồng bộ ngay"}

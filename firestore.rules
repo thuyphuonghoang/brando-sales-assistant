@@ -1,7 +1,8 @@
 rules_version = '2';
 
 // Phân quyền BRANDO Sales Assistant.
-// - Chỉ email @brando.vn đã xác minh (đổi tên miền: sửa ALLOWED_DOMAIN_RE bên dưới và NEXT_PUBLIC_ALLOWED_DOMAIN).
+// - Mọi email đã xác minh đều đăng nhập được, nhưng chỉ đọc/ghi dữ liệu khi users/{uid}
+//   đã được admin duyệt (approved != false) và đang hoạt động (active == true).
 // - users/{uid}.role: sales | lead | admin — chỉ server (Admin SDK) được ghi.
 // - Khách hàng: owner, collaborators, lead cùng teamId, admin.
 // - Các dữ liệu quan trọng (khách hàng mới, nhận định, báo giá, bình luận, catalog) chỉ server ghi;
@@ -9,18 +10,19 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function inDomain() {
+    function signedIn() {
       return request.auth != null
-        && request.auth.token.email_verified == true
-        && request.auth.token.email.lower().matches('^[^@]+@brando[.]vn$');
+        && request.auth.token.email_verified == true;
     }
     function meDoc() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid));
     }
     function active() {
-      return inDomain()
+      return signedIn()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && meDoc().data.active == true;
+        && meDoc().data.active == true
+        // User cũ không có field approved = đã duyệt.
+        && meDoc().data.get('approved', true) == true;
     }
     function role() { return meDoc().data.role; }
 
@@ -37,8 +39,8 @@ service cloud.firestore {
     }
 
     match /users/{uid} {
-      // Đọc hồ sơ chính mình được phép cả trước khi server tạo xong (lần đăng nhập đầu).
-      allow read: if active() || (inDomain() && request.auth.uid == uid);
+      // Đọc hồ sơ chính mình được phép cả khi đang chờ duyệt (để màn hình "Chờ duyệt" tự cập nhật).
+      allow read: if active() || (signedIn() && request.auth.uid == uid);
       allow write: if false;
     }
 

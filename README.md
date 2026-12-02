@@ -15,7 +15,7 @@ npm run dev                     # cửa sổ 2: http://localhost:3000
 
 1. Mở `/login`, dùng khung **Đăng nhập thử** với `admin@brando.vn` (đặt `ADMIN_EMAILS=admin@brando.vn` trong `.env.local` trước lần đăng nhập đầu).
 2. Bảng giá / quy tắc / ngành / số liệu tự được nạp ở lần đăng nhập đầu khi dữ liệu còn trống. Sau khi sửa Sheet, admin vào **Quản trị → Đồng bộ lại**.
-3. Đăng nhập thêm `sales1@brando.vn`, `sales2@brando.vn`… ở cửa sổ ẩn danh để thử cộng tác.
+3. Đăng nhập thêm `sales1@brando.vn`, `ai.do@gmail.com`… ở cửa sổ ẩn danh để thử cộng tác. Tài khoản mới hiện màn hình **Chờ duyệt** cho tới khi admin bấm **Duyệt** ở `/admin`.
 
 Ở chế độ `GOOGLE_MODE=mock` (chỉ khi phát triển/test — bản build production luôn chạy live trừ khi đặt `ALLOW_MOCK_DATA=true`): dữ liệu Sheets lấy từ `src/server/fixtures/sheets.ts`, Places/Gemini trả dữ liệu giả lập, "PDF" chỉ được ghi vào `_mock/drive/files` (xem tại `/mock-drive/...`).
 
@@ -33,7 +33,7 @@ Chạy một test: `npx vitest run tests/unit -t "tính tiền"` hoặc `npm run
 ## Triển khai thật
 
 1. **Firebase project**: bật Authentication (provider Google), Cloud Firestore. Deploy rules + index: `npx firebase deploy --only firestore --project <id>`.
-2. **Tên miền**: `NEXT_PUBLIC_ALLOWED_DOMAIN` **và** regex trong `firestore.rules` (`@brando[.]vn`) — đổi thì đổi cả hai.
+2. **Đăng nhập & duyệt tài khoản**: mọi email Google đã xác minh đều đăng nhập được; tài khoản mới có `approved: false` và chỉ thấy màn hình Chờ duyệt cho tới khi admin duyệt ở `/admin` (admin nhận email báo qua collection `mail`). Email trong `ADMIN_EMAILS` được duyệt sẵn. User cũ không có field `approved` được coi là đã duyệt. Server (`requireUser`) và `firestore.rules` đều kiểm tra.
 3. **Service account** (Google Cloud): bật Sheets API, Docs API, Drive API. Tạo key JSON → `GOOGLE_SERVICE_ACCOUNT_JSON` (có thể base64). Chia sẻ 4 Google Sheets cho email service account (quyền Xem).
 4. **Drive**: tạo thư mục gốc trong một **Shared Drive** và thêm service account làm thành viên (service account không có dung lượng Drive riêng) → `ROOT_FOLDER_ID`. Hoặc dùng `GOOGLE_IMPERSONATE_USER` nếu đã cấu hình domain-wide delegation.
 5. **Mẫu báo giá Google Docs** (`TEMPLATE_DOC_ID`), chia sẻ cho service account. Placeholder:

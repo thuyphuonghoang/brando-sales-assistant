@@ -10,6 +10,16 @@ export interface AppUser {
   role: Role;
   teamId: string;
   active: boolean;
+  /** false = tài khoản mới đang chờ admin duyệt. Thiếu field (user cũ) = đã duyệt. */
+  approved?: boolean;
+  createdAt?: number;
+  approvedBy?: string | null;
+  approvedAt?: number | null;
+}
+
+/** User cũ không có field `approved` được coi là đã duyệt. */
+export function isApproved(u: Pick<AppUser, "approved">): boolean {
+  return u.approved !== false;
 }
 
 /** Nhãn nguồn bắt buộc cho mọi thông tin hiển thị. */

@@ -5,7 +5,7 @@ import { collection, limit, orderBy, query, where } from "firebase/firestore";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { firebase } from "@/lib/firebase/client";
-import { SECTION_LABELS, type AppUser, type Client, type SectionKey } from "@/lib/types";
+import { isApproved, SECTION_LABELS, type AppUser, type Client, type SectionKey } from "@/lib/types";
 import { useQuery, useUsers } from "@/hooks/firestore";
 import { usePresence } from "@/hooks/collab";
 import { useAuth } from "@/components/auth-provider";
@@ -189,7 +189,7 @@ export function MembersPanel({ client }: { client: Client }) {
     }
   };
 
-  const candidates = users.filter((u: AppUser) => u.active && u.uid !== client.ownerId && !client.collaboratorIds.includes(u.uid));
+  const candidates = users.filter((u: AppUser) => u.active && isApproved(u) && u.uid !== client.ownerId && !client.collaboratorIds.includes(u.uid));
 
   return (
     <div className="space-y-3 text-sm">

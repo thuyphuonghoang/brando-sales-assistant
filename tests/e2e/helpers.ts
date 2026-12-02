@@ -13,14 +13,29 @@ export const auth = getAuth();
 
 export const unique = (prefix: string) => `${prefix} ${Date.now().toString(36)}`;
 
-/** Đăng nhập bằng form "Đăng nhập thử" (chỉ hiện khi chạy emulator). */
-export async function login(page: Page, email: string, name: string) {
+/** Đăng nhập bằng form "Đăng nhập thử" (chỉ hiện khi chạy emulator), không chờ vào app. */
+export async function submitLogin(page: Page, email: string, name: string) {
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Tên hiển thị").fill(name);
   await page.getByRole("button", { name: "Đăng nhập thử" }).click();
   await page.waitForURL("**/clients", { timeout: 30_000 });
-  await expect(page.getByTestId("current-user")).toHaveText(name);
+}
+
+/** Duyệt tài khoản trực tiếp bằng Admin SDK (thay cho thao tác của admin). */
+export async function approveByEmail(email: string) {
+  const snap = await db.collection("users").where("email", "==", email.toLowerCase()).get();
+  await Promise.all(snap.docs.map((d) => d.ref.update({ approved: true, active: true })));
+}
+
+/** Đăng nhập; tài khoản mới (chờ duyệt) được duyệt tự động để vào app. */
+export async function login(page: Page, email: string, name: string) {
+  await submitLogin(page, email, name);
+  const user = page.getByTestId("current-user");
+  const pending = page.getByTestId("pending-approval");
+  await expect(user.or(pending)).toBeVisible({ timeout: 30_000 });
+  if (await pending.isVisible()) await approveByEmail(email);
+  await expect(user).toHaveText(name, { timeout: 30_000 });
 }
 
 export async function newUserPage(browser: Browser, email: string, name: string) {

@@ -2,9 +2,11 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import type { AppUser, Role } from "@/lib/types";
+import { isApproved, type AppUser, type Role } from "@/lib/types";
 import { useCatalog, useUsers } from "@/hooks/firestore";
 import { useAuth } from "@/components/auth-provider";
+import { PageHeader } from "@/components/page-header";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -32,17 +34,66 @@ export default function AdminPage() {
     }
   };
 
-  const patch = async (u: AppUser, body: Partial<Pick<AppUser, "role" | "teamId" | "active">>) => {
+  const patch = async (u: AppUser, body: Partial<Pick<AppUser, "role" | "teamId" | "active" | "approved">>) => {
     try {
       await api(`/api/admin/users/${u.uid}`, "PATCH", body);
+      return true;
     } catch (e) {
       toast.error((e as Error).message);
+      return false;
     }
+  };
+
+  const pending = users.filter((u) => u.active && !isApproved(u)).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+  const approve = async (u: AppUser) => {
+    if (await patch(u, { approved: true, active: true })) toast.success(`Đã duyệt ${u.email}`);
+  };
+  const reject = async (u: AppUser) => {
+    if (await patch(u, { active: false })) toast.success(`Đã từ chối ${u.email}`);
   };
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Quản trị</h1>
+      <PageHeader title="Quản trị" description="Duyệt tài khoản, phân quyền người dùng và đồng bộ dữ liệu từ Google Sheets." />
+
+      <Card className={pending.length > 0 ? "ring-2 ring-primary/40" : undefined} data-testid="pending-users">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            Tài khoản chờ duyệt
+            {pending.length > 0 && <Badge>{pending.length}</Badge>}
+          </CardTitle>
+          <CardDescription>
+            Bất kỳ email Google nào cũng đăng nhập được, nhưng chỉ dùng được ứng dụng sau khi admin duyệt. Kiểm tra vai trò và
+            nhóm trong bảng Người dùng sau khi duyệt.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {pending.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Không có tài khoản nào đang chờ duyệt.</p>
+          ) : (
+            <ul className="divide-y">
+              {pending.map((u) => (
+                <li key={u.uid} className="flex flex-wrap items-center gap-3 py-3" data-testid="pending-user">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium">{u.displayName}</div>
+                    <div className="truncate text-sm text-muted-foreground">
+                      {u.email}
+                      {u.createdAt ? ` · đăng nhập lần đầu ${new Date(u.createdAt).toLocaleString("vi-VN")}` : ""}
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button variant="outline" onClick={() => reject(u)}>
+                      Từ chối
+                    </Button>
+                    <Button onClick={() => approve(u)}>Duyệt</Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader>
           <CardTitle>Dữ liệu từ Google Sheets</CardTitle>
@@ -67,7 +118,7 @@ export default function AdminPage() {
       <Card>
         <CardHeader>
           <CardTitle>Người dùng</CardTitle>
-          <CardDescription>Người dùng tự xuất hiện sau lần đăng nhập đầu tiên (mặc định vai trò Sales).</CardDescription>
+          <CardDescription>Người dùng tự xuất hiện sau lần đăng nhập đầu tiên (mặc định vai trò Sales, chờ duyệt). Tắt “Hoạt động” để khoá tài khoản.</CardDescription>
         </CardHeader>
         <CardContent className="overflow-x-auto">
           <Table>
@@ -77,6 +128,7 @@ export default function AdminPage() {
                 <TableHead>Email</TableHead>
                 <TableHead>Vai trò</TableHead>
                 <TableHead>Nhóm</TableHead>
+                <TableHead>Trạng thái</TableHead>
                 <TableHead>Hoạt động</TableHead>
               </TableRow>
             </TableHeader>
@@ -87,7 +139,7 @@ export default function AdminPage() {
                   <TableCell className="text-muted-foreground">{u.email}</TableCell>
                   <TableCell>
                     <select
-                      className="rounded-md border bg-background px-2 py-1 text-sm"
+                      className="h-8 rounded-lg border border-input bg-card px-2 text-sm"
                       value={u.role}
                       disabled={u.uid === user.uid}
                       onChange={(e) => patch(u, { role: e.target.value as Role })}
@@ -103,6 +155,17 @@ export default function AdminPage() {
                       defaultValue={u.teamId}
                       onBlur={(e) => e.target.value && e.target.value !== u.teamId && patch(u, { teamId: e.target.value })}
                     />
+                  </TableCell>
+                  <TableCell>
+                    {!u.active ? (
+                      <Badge variant="destructive">Đã khoá</Badge>
+                    ) : isApproved(u) ? (
+                      <Badge variant="secondary">Đã duyệt</Badge>
+                    ) : (
+                      <Button size="xs" onClick={() => approve(u)}>
+                        Duyệt
+                      </Button>
+                    )}
                   </TableCell>
                   <TableCell>
                     <Switch checked={u.active} disabled={u.uid === user.uid} onCheckedChange={(v) => patch(u, { active: !!v })} />

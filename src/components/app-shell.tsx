@@ -1,10 +1,14 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { HourglassIcon, LockIcon } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { useAuth } from "@/components/auth-provider";
+import { BrandLogo } from "@/components/brand-logo";
+import { useUsers } from "@/hooks/firestore";
+import { isApproved } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "./collab-widgets";
 import { cn } from "@/lib/utils";
@@ -21,8 +25,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (!loading && !fbUser) router.replace(`/login?next=${encodeURIComponent(path)}`);
   }, [loading, fbUser, router, path]);
 
+  // Tài khoản vừa được duyệt → tải lại layout server để hiện trang con.
+  const approved = !!user && user.active && isApproved(user);
+  const wasApproved = useRef(approved);
+  useEffect(() => {
+    if (approved && !wasApproved.current) router.refresh();
+    wasApproved.current = approved;
+  }, [approved, router]);
+
+  const pendingCount = usePendingCount(user?.role === "admin" && approved);
+
   // Catalog trống (lần chạy đầu / emulator vừa khởi động lại) → tự đồng bộ từ Google Sheets.
-  const uid = user?.uid;
+  const uid = approved ? user?.uid : undefined;
   useEffect(() => {
     if (!uid) return;
     api<{ synced: boolean }>("/api/catalog/ensure", "POST")
@@ -31,15 +45,47 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [uid]);
 
   if (loading || !user) {
-    return <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">Đang tải…</div>;
-  }
-  if (!user.active) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 text-sm">
-        <p>Tài khoản của bạn đã bị khoá. Liên hệ admin.</p>
-        <Button variant="outline" size="sm" onClick={signOut}>
-          Đăng xuất
-        </Button>
+      <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
+        <span className="size-2 animate-pulse rounded-full bg-primary" />
+        Đang tải…
+      </div>
+    );
+  }
+  if (!user.active || !isApproved(user)) {
+    const locked = !user.active;
+    return (
+      <div className="brand-hero flex flex-1 items-center justify-center p-4">
+        <div
+          className="w-full max-w-md space-y-5 rounded-2xl bg-card p-8 text-center shadow-2xl shadow-black/20"
+          data-testid={locked ? "account-locked" : "pending-approval"}
+        >
+          <BrandLogo className="text-2xl" suffix="Sales" />
+          <div
+            className={cn(
+              "mx-auto flex size-14 items-center justify-center rounded-full",
+              locked ? "bg-destructive/10 text-destructive" : "bg-secondary text-primary",
+            )}
+          >
+            {locked ? <LockIcon className="size-7" /> : <HourglassIcon className="size-7" />}
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-xl font-semibold">{locked ? "Tài khoản đã bị khoá" : "Tài khoản đang chờ duyệt"}</h1>
+            <p className="text-sm text-muted-foreground">
+              {locked ? (
+                "Tài khoản của bạn đã bị khoá hoặc bị từ chối. Liên hệ admin BRANDO nếu cần mở lại."
+              ) : (
+                <>
+                  Bạn đã đăng nhập bằng <span className="font-medium text-foreground">{user.email}</span>. Admin BRANDO
+                  cần duyệt tài khoản trước khi bạn dùng được ứng dụng. Trang này sẽ tự mở khi được duyệt.
+                </>
+              )}
+            </p>
+          </div>
+          <Button variant="outline" onClick={signOut}>
+            Đăng xuất
+          </Button>
+        </div>
       </div>
     );
   }
@@ -51,38 +97,59 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex flex-1 flex-col">
-      <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4">
-          <Link href="/clients" className="font-semibold tracking-tight">
-            BRANDO <span className="hidden text-muted-foreground sm:inline">Sales</span>
+      <header className="brand-hero sticky top-0 z-20 text-white shadow-md shadow-brand-navy-deep/20">
+        <div className="mx-auto flex h-16 max-w-7xl items-center gap-6 px-4">
+          <Link href="/clients" className="text-lg">
+            <BrandLogo suffix="Sales" />
           </Link>
           <nav className="flex gap-1">
-            {nav.map((n) => (
-              <Link
-                key={n.href}
-                href={n.href}
-                className={cn(
-                  "rounded-md px-3 py-1.5 text-sm hover:bg-muted",
-                  path.startsWith(n.href) && "bg-muted font-medium",
-                )}
-              >
-                {n.label}
-              </Link>
-            ))}
+            {nav.map((n) => {
+              const active = path.startsWith(n.href);
+              return (
+                <Link
+                  key={n.href}
+                  href={n.href}
+                  className={cn(
+                    "relative flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-white/75 transition-colors hover:bg-white/10 hover:text-white",
+                    active && "bg-white/10 font-medium text-white",
+                  )}
+                >
+                  {n.label}
+                  {n.href === "/admin" && pendingCount > 0 && (
+                    <span
+                      className="rounded-full bg-primary px-1.5 text-[11px] leading-5 font-semibold text-white"
+                      data-testid="pending-count"
+                    >
+                      {pendingCount}
+                    </span>
+                  )}
+                  {active && <span className="brand-gradient absolute inset-x-3 -bottom-[13px] h-0.5 rounded-full" />}
+                </Link>
+              );
+            })}
           </nav>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex items-center gap-3">
             <div className="hidden text-right text-xs leading-tight sm:block">
               <div className="font-medium" data-testid="current-user">{user.displayName}</div>
-              <div className="text-muted-foreground">{ROLE_LABEL[user.role]}</div>
+              <div className="text-white/60">{ROLE_LABEL[user.role]}</div>
             </div>
-            <UserAvatar name={user.displayName} photo={user.photoURL} className="size-8" />
-            <Button variant="ghost" size="sm" onClick={signOut}>
+            <UserAvatar name={user.displayName} photo={user.photoURL} className="size-9 ring-2 ring-white/20" />
+            <Button variant="ghost" size="sm" className="text-white/80 hover:bg-white/10 hover:text-white" onClick={signOut}>
               Đăng xuất
             </Button>
           </div>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6">{children}</main>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8">{children}</main>
+      <footer className="border-t py-4 text-center text-xs text-muted-foreground">
+        BRANDO Sales Assistant · Công cụ nội bộ đội kinh doanh
+      </footer>
     </div>
   );
+}
+
+/** Số tài khoản đang chờ duyệt (chỉ admin đọc được danh sách user). */
+function usePendingCount(enabled: boolean) {
+  const users = useUsers();
+  return enabled ? users.filter((u) => u.active && !isApproved(u)).length : 0;
 }

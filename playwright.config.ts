@@ -24,7 +24,6 @@ export default defineConfig({
     env: {
       NEXT_PUBLIC_USE_EMULATORS: "true",
       NEXT_PUBLIC_FIREBASE_PROJECT_ID: "demo-brando",
-      NEXT_PUBLIC_ALLOWED_DOMAIN: "brando.vn",
       GOOGLE_MODE: "mock",
       ROOT_FOLDER_ID: "ROOT_TEST",
       ADMIN_EMAILS: "admin@brando.vn",

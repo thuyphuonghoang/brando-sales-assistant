@@ -1,6 +1,6 @@
 import { redirect, notFound } from "next/navigation";
 import { toPresentation } from "@/lib/present";
-import type { AssessmentDoc } from "@/lib/types";
+import { isApproved, type AssessmentDoc } from "@/lib/types";
 import { getSessionUser, HttpError, loadClientFor } from "@/server/auth";
 import { adminDb } from "@/server/firebase-admin";
 import { PresentMeetingForm } from "./meeting-form";
@@ -11,6 +11,7 @@ export default async function PresentPage({ params }: PageProps<"/present/[id]">
   const { id } = await params;
   const user = await getSessionUser();
   if (!user) redirect(`/login?next=/present/${id}`);
+  if (!isApproved(user)) redirect("/clients"); // màn hình "Chờ duyệt"
   let client;
   try {
     client = await loadClientFor(user, id);
@@ -25,16 +26,17 @@ export default async function PresentPage({ params }: PageProps<"/present/[id]">
     r === "Đạt" ? "bg-emerald-100 text-emerald-800" : r === "Chưa đạt" ? "bg-red-100 text-red-800" : "bg-neutral-100 text-neutral-600";
 
   return (
-    <main className="mx-auto w-full max-w-5xl space-y-10 bg-white px-4 py-8 text-neutral-900 sm:px-8">
+    <main className="mx-auto w-full max-w-5xl space-y-10 bg-white px-4 py-8 text-[#1b2a47] sm:px-8">
       <header className="space-y-1">
-        <p className="text-sm tracking-widest text-neutral-500 uppercase">BRANDO · Đánh giá hiện diện trực tuyến</p>
+        <p className="text-sm font-semibold tracking-widest uppercase"><span className="brand-text">BRANDO</span> <span className="text-neutral-500">· Đánh giá hiện diện trực tuyến</span></p>
+        <div className="brand-gradient h-1 w-14 rounded-full" />
         <h1 className="text-3xl font-bold sm:text-4xl">{data.clientName}</h1>
         <p className="text-neutral-600">{data.industry}</p>
       </header>
 
       <section className="grid gap-6 sm:grid-cols-[200px_1fr]">
-        <div className="flex flex-col items-center justify-center rounded-2xl bg-neutral-900 p-6 text-white">
-          <div className="text-5xl font-bold">{data.score ?? "—"}</div>
+        <div className="flex flex-col items-center justify-center brand-hero rounded-2xl p-6 text-white shadow-lg">
+          <div className="brand-text text-5xl font-bold">{data.score ?? "—"}</div>
           <div className="text-sm opacity-80">/100 điểm hiện diện</div>
         </div>
         <div>
@@ -68,7 +70,7 @@ export default async function PresentPage({ params }: PageProps<"/present/[id]">
             </thead>
             <tbody>
               {data.place && (
-                <tr className="border-b bg-amber-50 font-medium">
+                <tr className="border-b bg-[#fff0e6] font-medium">
                   <td className="p-2">{data.clientName}</td>
                   <td className="p-2">{data.place.rating ?? "Không rõ"}</td>
                   <td className="p-2">{data.place.reviewCount ?? "Không rõ"}</td>
@@ -94,8 +96,8 @@ export default async function PresentPage({ params }: PageProps<"/present/[id]">
         <h2 className="mb-3 text-xl font-semibold">3 vấn đề ưu tiên</h2>
         <ol className="grid gap-3 sm:grid-cols-3">
           {data.problems.map((p, i) => (
-            <li key={i} className="rounded-xl border p-4">
-              <div className="text-3xl font-bold text-neutral-300">{i + 1}</div>
+            <li key={i} className="rounded-xl border border-t-4 border-t-[#fd5115] p-4 shadow-sm">
+              <div className="brand-text text-3xl font-bold">{i + 1}</div>
               <div className="font-semibold">{p.title}</div>
               <p className="text-sm text-neutral-600">{p.detail}</p>
             </li>

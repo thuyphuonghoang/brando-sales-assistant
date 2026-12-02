@@ -10,7 +10,6 @@ import {
   type User,
 } from "firebase/auth";
 import { doc, onSnapshot } from "firebase/firestore";
-import { appConfig, isAllowedEmail } from "@/lib/config";
 import { firebase, usingEmulators } from "@/lib/firebase/client";
 import type { AppUser } from "@/lib/types";
 
@@ -26,13 +25,13 @@ interface AuthState {
 
 const Ctx = createContext<AuthState | null>(null);
 
-export class DomainError extends Error {}
+export class LoginError extends Error {}
 
 async function createSession(u: User) {
-  // Kiểm tra tên miền phía client (lớp 1). Server và Security Rules kiểm tra lại.
-  if (!isAllowedEmail(u.email) || !u.emailVerified) {
+  // Mọi email đã xác minh đều được tạo session; tài khoản mới phải chờ admin duyệt.
+  if (!u.email || !u.emailVerified) {
     await fbSignOut(firebase().auth);
-    throw new DomainError(`Chỉ chấp nhận email @${appConfig.allowedDomain}`);
+    throw new LoginError("Email chưa được xác minh, vui lòng dùng tài khoản Google khác");
   }
   const idToken = await u.getIdToken(true);
   const res = await fetch("/api/auth/session", {
@@ -43,7 +42,7 @@ async function createSession(u: User) {
   if (!res.ok) {
     await fbSignOut(firebase().auth);
     const data = await res.json().catch(() => ({}));
-    throw new DomainError(data.error || "Đăng nhập thất bại");
+    throw new LoginError(data.error || "Đăng nhập thất bại");
   }
 }
 
@@ -86,7 +85,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     loading,
     async signInWithGoogle() {
       const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ hd: appConfig.allowedDomain, prompt: "select_account" });
+      provider.setCustomParameters({ prompt: "select_account" });
       const cred = await signInWithPopup(firebase().auth, provider);
       await createSession(cred.user);
     },
