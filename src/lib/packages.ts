@@ -75,3 +75,14 @@ export function budgetAdvice(budget: number | null | undefined, packages: Packag
     ],
   };
 }
+
+/**
+ * Mã vấn đề hợp lệ cho một ngành: lấy từ RULES_SHEET; chưa có sheet quy tắc thì dùng mã tiêu chí của
+ * Bộ chuẩn (tab Tiêu chí, vd. MAP-REV) để vẫn tạo được nhận định. Khi đó chưa có gợi ý dịch vụ theo vấn đề,
+ * sales chọn gói chuẩn theo case.
+ */
+export function problemCodesFor(rules: RuleRow[], criteria: { code: string }[], industry: string): string[] {
+  const fromRules = [...new Set(rules.filter((r) => r.industry === "*" || r.industry === industry).map((r) => r.problem_code))];
+  if (fromRules.length > 0) return fromRules;
+  return [...new Set(criteria.map((c) => c.code).filter(Boolean))];
+}

@@ -39,9 +39,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const uid = approved ? user?.uid : undefined;
   useEffect(() => {
     if (!uid) return;
-    api<{ synced: boolean }>("/api/catalog/ensure", "POST")
-      .then((r) => r.synced && toast.success("Đã tự đồng bộ bảng giá, ngành và số liệu từ Google Sheets"))
-      .catch((e) => toast.error(`Chưa đồng bộ được dữ liệu từ Google Sheets: ${(e as Error).message}`));
+    // Phiên đăng nhập có thể chưa kịp tạo/gia hạn cookie ngay lúc trang mở → thử lại một lần, lỗi phiên thì im lặng
+    // (layout server sẽ đưa về trang đăng nhập nếu phiên thật sự hết hạn).
+    const ensure = () => api<{ synced: boolean }>("/api/catalog/ensure", "POST");
+    let cancelled = false;
+    ensure()
+      .catch(() => new Promise((r) => setTimeout(r, 3000)).then(ensure))
+      .then((r) => !cancelled && r.synced && toast.success("Đã tự đồng bộ bảng giá, ngành và số liệu từ Google Sheets"))
+      .catch((e) => {
+        const msg = (e as Error).message;
+        if (cancelled || /Chưa đăng nhập|phiên|chờ admin duyệt/i.test(msg)) return;
+        toast.error(`Chưa đồng bộ được dữ liệu từ Google Sheets: ${msg}`);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [uid]);
 
   if (loading || !user) {
