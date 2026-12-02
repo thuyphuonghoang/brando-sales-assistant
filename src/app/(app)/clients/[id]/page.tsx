@@ -47,24 +47,24 @@ export default function ClientPage({ params }: PageProps<"/clients/[id]">) {
   const setTab = (t: string) => router.replace(`/clients/${id}?tab=${t}`, { scroll: false });
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <Link href="/clients" className="text-xs text-muted-foreground hover:underline">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3 rounded-2xl bg-card p-5 ring-1 ring-foreground/8">
+        <div className="space-y-1">
+          <Link href="/clients" className="text-xs font-medium text-muted-foreground hover:text-primary">
             ← Khách hàng
           </Link>
-          <h1 className="text-2xl font-semibold" data-testid="client-name">
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl" data-testid="client-name">
             {client.name}
           </h1>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <IndustrySelect client={client} />
-            <Badge variant="outline">{CLIENT_STATUS_LABELS[client.status]}</Badge>
+            <Badge variant="secondary">{CLIENT_STATUS_LABELS[client.status]}</Badge>
           </div>
         </div>
         <div className="flex items-center gap-3">
           <PresenceBar clientId={id} />
-          <Link href={`/present/${id}`} target="_blank" className={buttonVariants({ variant: "outline", size: "sm" })}>
-            Chế độ trình bày
+          <Link href={`/present/${id}`} target="_blank" className={buttonVariants({ size: "sm" })}>
+            Chế độ trình bày ↗
           </Link>
         </div>
       </div>

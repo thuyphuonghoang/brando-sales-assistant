@@ -1,6 +1,5 @@
 // Cấu hình nghiệp vụ dùng chung (client + server). Giá trị lấy từ biến môi trường NEXT_PUBLIC_*
-// để đổi mà không cần sửa code. Lưu ý: tên miền cũng được hard-code trong firestore.rules —
-// đổi tên miền thì sửa cả hai nơi.
+// để đổi mà không cần sửa code.
 
 function num(v: string | undefined, fallback: number): number {
   const n = Number(v);
@@ -8,8 +7,6 @@ function num(v: string | undefined, fallback: number): number {
 }
 
 export const appConfig = {
-  /** Chỉ email thuộc tên miền này được đăng nhập. */
-  allowedDomain: (process.env.NEXT_PUBLIC_ALLOWED_DOMAIN || "brando.vn").toLowerCase(),
   /** Chiết khấu (%) vượt ngưỡng này → báo giá chuyển "Chờ duyệt". */
   discountApprovalThreshold: num(process.env.NEXT_PUBLIC_DISCOUNT_APPROVAL_THRESHOLD, 10),
   /** VAT mặc định (%). */
@@ -28,11 +25,3 @@ export const appConfig = {
     process.env.NEXT_PUBLIC_DEFAULT_TIMELINE ||
     "Triển khai trong vòng 7 ngày làm việc kể từ khi ký hợp đồng.",
 };
-
-export function isAllowedEmail(email: string | null | undefined, domain = appConfig.allowedDomain): boolean {
-  if (!email) return false;
-  const e = email.trim().toLowerCase();
-  const at = e.lastIndexOf("@");
-  if (at <= 0) return false;
-  return e.slice(at + 1) === domain.toLowerCase();
-}

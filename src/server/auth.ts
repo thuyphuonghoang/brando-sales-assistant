@@ -2,9 +2,10 @@ import "server-only";
 // Xác thực phía server bằng Firebase session cookie (tên "__session" — tên cookie duy nhất
 // Firebase App Hosting / Hosting chuyển tiếp tới backend).
 import { cookies } from "next/headers";
-import { appConfig, isAllowedEmail } from "@/lib/config";
-import type { AppUser, Client, Role } from "@/lib/types";
+import { appConfig } from "@/lib/config";
+import { isApproved, type AppUser, type Client, type Role } from "@/lib/types";
 import { adminAuth, adminDb } from "./firebase-admin";
+import { sendMail } from "./mail";
 
 export const SESSION_COOKIE = "__session";
 export const SESSION_MAX_AGE_MS = 5 * 24 * 60 * 60 * 1000; // 5 ngày
@@ -18,13 +19,17 @@ export class HttpError extends Error {
   }
 }
 
+/**
+ * User của session hiện tại — kể cả tài khoản đang chờ duyệt (để hiện màn hình "Chờ duyệt").
+ * Dùng requireUser() cho mọi thao tác nghiệp vụ: hàm đó từ chối tài khoản chưa duyệt.
+ */
 export async function getSessionUser(): Promise<AppUser | null> {
   const jar = await cookies();
   const cookie = jar.get(SESSION_COOKIE)?.value;
   if (!cookie) return null;
   try {
     const decoded = await adminAuth().verifySessionCookie(cookie, true);
-    if (!decoded.email_verified || !isAllowedEmail(decoded.email)) return null;
+    if (!decoded.email_verified || !decoded.email) return null;
     const snap = await adminDb().collection("users").doc(decoded.uid).get();
     if (!snap.exists) return null;
     const user = snap.data() as AppUser;
@@ -38,6 +43,7 @@ export async function getSessionUser(): Promise<AppUser | null> {
 export async function requireUser(roles?: Role[]): Promise<AppUser> {
   const user = await getSessionUser();
   if (!user) throw new HttpError(401, "Chưa đăng nhập hoặc phiên đã hết hạn");
+  if (!isApproved(user)) throw new HttpError(403, "Tài khoản đang chờ admin duyệt");
   if (roles && !roles.includes(user.role)) throw new HttpError(403, "Bạn không có quyền thực hiện thao tác này");
   return user;
 }
@@ -59,7 +65,18 @@ export async function loadClientFor(user: AppUser, clientId: string): Promise<Cl
   return client;
 }
 
-/** Tạo / cập nhật hồ sơ user khi đăng nhập lần đầu. */
+export function adminEmails(): string[] {
+  return (process.env.ADMIN_EMAILS || "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+/**
+ * Tạo / cập nhật hồ sơ user khi đăng nhập. Mọi email Google đã xác minh đều đăng nhập được,
+ * nhưng tài khoản mới ở trạng thái chờ duyệt (approved: false) cho tới khi admin duyệt —
+ * trừ email trong ADMIN_EMAILS (được duyệt sẵn với vai trò admin).
+ */
 export async function upsertUserFromToken(decoded: {
   uid: string;
   email?: string;
@@ -74,22 +91,37 @@ export async function upsertUserFromToken(decoded: {
     await ref.update(patch);
     return { ...u, ...patch };
   }
-  const admins = (process.env.ADMIN_EMAILS || "")
-    .split(",")
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
   const email = (decoded.email || "").toLowerCase();
+  const isAdmin = adminEmails().includes(email);
   const user: AppUser = {
     uid: decoded.uid,
     email,
     displayName: decoded.name || email.split("@")[0],
     photoURL: decoded.picture ?? null,
-    role: admins.includes(email) ? "admin" : "sales",
+    role: isAdmin ? "admin" : "sales",
     teamId: "default",
     active: true,
+    approved: isAdmin,
+    createdAt: Date.now(),
   };
   await ref.set(user);
+  if (!isAdmin) await notifyAdminsOfSignup(user).catch(() => undefined);
   return user;
+}
+
+/** Báo cho admin biết có tài khoản mới cần duyệt (qua collection "mail"). */
+async function notifyAdminsOfSignup(user: AppUser) {
+  const snap = await adminDb().collection("users").where("role", "==", "admin").get();
+  const to = snap.docs
+    .map((d) => d.data() as AppUser)
+    .filter((u) => u.active && isApproved(u))
+    .map((u) => u.email);
+  await sendMail(
+    to,
+    `Tài khoản mới chờ duyệt: ${user.email}`,
+    [`${user.displayName} (${user.email}) vừa đăng nhập BRANDO Sales Assistant và đang chờ duyệt.`],
+    "/admin",
+  );
 }
 
 export { appConfig };

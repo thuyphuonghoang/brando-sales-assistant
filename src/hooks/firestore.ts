@@ -8,7 +8,7 @@ import {
   type Query,
 } from "firebase/firestore";
 import { firebase } from "@/lib/firebase/client";
-import type { AppUser, CaseDef, Criterion, Industry, PriceItem, RuleRow, StandardPackage, StatItem } from "@/lib/types";
+import { isApproved, type AppUser, type CaseDef, type Criterion, type Industry, type PriceItem, type RuleRow, type StandardPackage, type StatItem } from "@/lib/types";
 import { useAuth } from "@/components/auth-provider";
 
 /** Lắng nghe realtime một document. `path` null → không lắng nghe. */
@@ -66,5 +66,7 @@ export function useCatalog() {
 
 export function useUsers() {
   const { user } = useAuth();
-  return useQuery<AppUser>(user ? () => collection(firebase().db, "users") : null, user ? "users" : "none").data;
+  // Tài khoản chờ duyệt / bị khoá không được đọc danh sách user (Security Rules) → không lắng nghe.
+  const ok = !!user && user.active && isApproved(user);
+  return useQuery<AppUser>(ok ? () => collection(firebase().db, "users") : null, ok ? `users:${user!.uid}` : "none").data;
 }

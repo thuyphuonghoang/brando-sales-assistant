@@ -53,7 +53,7 @@ export function PresentMeetingForm({ clientId }: { clientId: string }) {
           <input className={input} placeholder="Người quyết định (chức danh)" value={form.decisionMaker} onChange={(e) => setForm({ ...form, decisionMaker: e.target.value })} />
           <input className={input} placeholder="Bước tiếp theo" value={form.nextStep} onChange={(e) => setForm({ ...form, nextStep: e.target.value })} />
           <input className={input} type="date" aria-label="Ngày hẹn" value={form.nextDate} onChange={(e) => setForm({ ...form, nextDate: e.target.value })} />
-          <button type="submit" className="rounded-md bg-neutral-900 px-3 py-2 text-sm text-white sm:col-span-2">
+          <button type="submit" className="rounded-lg bg-[#fd5115] px-3 py-2 text-sm font-medium text-white hover:bg-[#fd5115]/90 sm:col-span-2">
             Lưu ghi chú
           </button>
         </form>

@@ -31,11 +31,14 @@ beforeEach(async () => {
       ["lead1", "lead1@brando.vn", "lead", "t1"],
       ["lead2", "lead2@brando.vn", "lead", "t2"],
       ["admin", "admin@brando.vn", "admin", "t9"],
-      ["outsider", "x@gmail.com", "admin", "t1"],
+      ["gmailUser", "x@gmail.com", "sales", "t1"],
     ];
     for (const [uid, email, role, teamId] of users) {
       await setDoc(doc(db, "users", uid), { uid, email, role, teamId, active: true, displayName: uid });
     }
+    await setDoc(doc(db, "users", "pending"), {
+      uid: "pending", email: "moi@gmail.com", role: "admin", teamId: "t1", active: true, approved: false, displayName: "pending",
+    });
     await setDoc(doc(db, "clients", "c1"), {
       name: "Khách 1",
       ownerId: "sales1",
@@ -52,13 +55,24 @@ beforeEach(async () => {
 
 const as = (uid: string, email: string, verified = true) => env.authenticatedContext(uid, tok(email, verified)).firestore();
 
-describe("tên miền", () => {
-  it("email ngoài tên miền bị từ chối kể cả khi có user doc", async () => {
-    await assertFails(getDoc(doc(as("outsider", "x@gmail.com"), "catalog", "prices")));
-    await assertFails(getDoc(doc(as("outsider", "x@gmail.com"), "clients", "c1")));
+describe("đăng nhập và duyệt tài khoản", () => {
+  it("email ngoài brando.vn đã được duyệt đọc được catalog", async () => {
+    await assertSucceeds(getDoc(doc(as("gmailUser", "x@gmail.com"), "catalog", "prices")));
   });
-  it("email đuôi giả mạo bị từ chối", async () => {
-    await assertFails(getDoc(doc(as("sales1", "sales1@brando.vn.evil.com"), "catalog", "prices")));
+  it("tài khoản chờ duyệt bị từ chối dữ liệu, kể cả khi role admin", async () => {
+    const db = as("pending", "moi@gmail.com");
+    await assertFails(getDoc(doc(db, "catalog", "prices")));
+    await assertFails(getDoc(doc(db, "clients", "c1")));
+    await assertFails(getDocs(collection(db, "users")));
+  });
+  it("tài khoản chờ duyệt đọc được hồ sơ của chính mình, không sửa được", async () => {
+    const db = as("pending", "moi@gmail.com");
+    await assertSucceeds(getDoc(doc(db, "users", "pending")));
+    await assertFails(getDoc(doc(db, "users", "sales1")));
+    await assertFails(updateDoc(doc(db, "users", "pending"), { approved: true }));
+  });
+  it("email không có user doc bị từ chối", async () => {
+    await assertFails(getDoc(doc(as("stranger", "y@gmail.com"), "catalog", "prices")));
   });
   it("email chưa xác minh bị từ chối", async () => {
     await assertFails(getDoc(doc(as("sales1", "sales1@brando.vn", false), "catalog", "prices")));
@@ -66,7 +80,7 @@ describe("tên miền", () => {
   it("chưa đăng nhập bị từ chối", async () => {
     await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), "catalog", "prices")));
   });
-  it("email đúng tên miền đọc được catalog", async () => {
+  it("user cũ (không có field approved) đọc được catalog", async () => {
     await assertSucceeds(getDoc(doc(as("sales1", "sales1@brando.vn"), "catalog", "prices")));
   });
 });

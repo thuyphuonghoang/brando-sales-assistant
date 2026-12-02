@@ -4,7 +4,7 @@ import { formatVnd } from "@/lib/pricing";
 import { allowedNumberSet, findDisallowedNumbers } from "@/lib/stats-guard";
 import type { AssessmentDoc, PriceItem, Quote, StatItem } from "@/lib/types";
 import { priceRows } from "@/server/fixtures/sheets";
-import { createClient, db, login, newUserPage, researchAndAssess, syncAsAdmin, uidOf, unique } from "./helpers";
+import { createClient, db, login, newUserPage, researchAndAssess, submitLogin, syncAsAdmin, uidOf, unique } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -46,17 +46,20 @@ test("1. Hai người sửa 2 section khác nhau → cùng thấy thay đổi < 
   await expect(a.getByTestId("activity-log")).toContainText("Sales Hai");
 });
 
-test("2. Email ngoài tên miền bị từ chối (client + server + Security Rules)", async ({ page, request }) => {
-  // Client
-  await page.goto("/login");
-  await page.getByLabel("Email").fill("nguoila@gmail.com");
-  await page.getByLabel("Tên hiển thị").fill("Người Lạ");
-  await page.getByRole("button", { name: "Đăng nhập thử" }).click();
-  await expect(page.getByTestId("login-error")).toContainText("@brando.vn");
-  expect(page.url()).toContain("/login");
+test("2. Email bất kỳ đăng nhập được nhưng phải chờ admin duyệt (client + server + Security Rules)", async ({ browser, page, request }) => {
+  const email = `nguoila${Date.now().toString(36)}@gmail.com`;
+  await submitLogin(page, email, "Người Lạ");
+  await expect(page.getByTestId("pending-approval")).toBeVisible();
+  await expect(page.getByTestId("current-user")).toHaveCount(0);
 
-  // Lấy ID token thật của email ngoài tên miền từ Auth emulator (bỏ qua kiểm tra phía client)
-  const fake = JSON.stringify({ sub: "outsider-1", email: "nguoila@gmail.com", email_verified: true });
+  // Server: session hợp lệ nhưng API nghiệp vụ bị chặn khi chưa duyệt
+  const blocked = await page.request.post("/api/clients", {
+    data: { name: "Thử", industry: "F&B", inputs: { mapsUrl: "https://maps.google.com/?q=x" } },
+  });
+  expect(blocked.status()).toBe(403);
+
+  // Security Rules: token của tài khoản chờ duyệt không đọc được catalog
+  const fake = JSON.stringify({ sub: `pending-${email}`, email, email_verified: true });
   const idp = await request.post(
     "http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=demo-key",
     {
@@ -69,21 +72,20 @@ test("2. Email ngoài tên miền bị từ chối (client + server + Security R
   );
   const { idToken } = (await idp.json()) as { idToken: string };
   expect(idToken).toBeTruthy();
-
-  // Server
-  const session = await request.post("/api/auth/session", { data: { idToken } });
-  expect(session.status()).toBe(403);
-
-  // Security Rules
   const fs = await request.get(
     "http://127.0.0.1:8080/v1/projects/demo-brando/databases/(default)/documents/catalog/prices",
     { headers: { Authorization: `Bearer ${idToken}` } },
   );
   expect(fs.status()).toBe(403);
 
-  // Trang nội bộ chuyển về đăng nhập
-  await page.goto("/clients");
-  await expect(page).toHaveURL(/\/login/);
+  // Admin duyệt trên trang Quản trị → người dùng tự vào được app
+  const admin = await newUserPage(browser, "admin@brando.vn", "Quản Trị");
+  await admin.goto("/admin");
+  const row = admin.getByTestId("pending-user").filter({ hasText: email });
+  await row.getByRole("button", { name: "Duyệt" }).click();
+  await expect(row).toHaveCount(0);
+  await expect(page.getByTestId("current-user")).toHaveText("Người Lạ", { timeout: 20_000 });
+  await admin.context().close();
 });
 
 test.describe("Research → Nhận định", () => {

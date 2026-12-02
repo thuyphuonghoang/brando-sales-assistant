@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isAllowedEmail } from "@/lib/config";
 import { budgetAdvice, buildPackages, servicesForProblem } from "@/lib/packages";
 import { buildLines, computeTotals, flexibleLines, needsApproval, PricingError } from "@/lib/pricing";
 import { toPresentation } from "@/lib/present";
 import { parseCases, parsePrices, parseRules, parseStandardPackages, parseStats, parseVndNumber } from "@/lib/sheets-parse";
 import { enforceStatsLibrary, findDisallowedNumbers, allowedNumberSet, sanitizeText, scoreFromScorecard } from "@/lib/stats-guard";
-import type { Assessment, AssessmentDoc, Client, PriceItem } from "@/lib/types";
+import { isApproved, type Assessment, type AssessmentDoc, type Client, type PriceItem } from "@/lib/types";
 import { caseRows, packageRows, priceRows, ruleRows, statRows } from "@/server/fixtures/sheets";
 
 const prices = parsePrices(priceRows).items;
@@ -13,14 +12,11 @@ const priceMap = new Map<string, PriceItem>(prices.map((p) => [p.code, p]));
 const rules = parseRules(ruleRows);
 const stats = parseStats(statRows);
 
-describe("tên miền", () => {
-  it("chỉ chấp nhận đúng tên miền, không phân biệt hoa thường", () => {
-    expect(isAllowedEmail("an@brando.vn", "brando.vn")).toBe(true);
-    expect(isAllowedEmail("AN@Brando.VN", "brando.vn")).toBe(true);
-    expect(isAllowedEmail("an@gmail.com", "brando.vn")).toBe(false);
-    expect(isAllowedEmail("an@brando.vn.evil.com", "brando.vn")).toBe(false);
-    expect(isAllowedEmail("an@sub.brando.vn", "brando.vn")).toBe(false);
-    expect(isAllowedEmail(null, "brando.vn")).toBe(false);
+describe("duyệt tài khoản", () => {
+  it("user cũ không có field approved được coi là đã duyệt", () => {
+    expect(isApproved({})).toBe(true);
+    expect(isApproved({ approved: true })).toBe(true);
+    expect(isApproved({ approved: false })).toBe(false);
   });
 });
 

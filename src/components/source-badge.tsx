@@ -2,8 +2,8 @@ import type { SourceLabel } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const STYLES: Record<SourceLabel, string> = {
-  "Thu thập": "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200",
-  "AI nhận định": "bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200",
+  "Thu thập": "bg-[#e8eef9] text-brand-navy-light dark:bg-[#1c2b49] dark:text-[#a9b9dd]",
+  "AI nhận định": "bg-secondary text-secondary-foreground",
   "Sales nhập": "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
 };
 
