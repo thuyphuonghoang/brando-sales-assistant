@@ -231,3 +231,15 @@ describe("Bộ chuẩn: bố cục tab Gói thật", () => {
     expect(items[1].items[0]).toEqual({ code: "TRIP-REVIEW", quantity: 15, note: "Chia 2 tháng" });
   });
 });
+
+describe("mã vấn đề khi chưa có RULES_SHEET", async () => {
+  const { problemCodesFor } = await import("@/lib/packages");
+  it("ưu tiên RULES_SHEET theo ngành, chưa có thì dùng mã tiêu chí Bộ chuẩn", () => {
+    const rules = [
+      { industry: "*", problem_code: "FEW_REVIEWS", service_codes: [] },
+      { industry: "Spa", problem_code: "NO_BOOKING", service_codes: [] },
+    ];
+    expect(problemCodesFor(rules, [{ code: "MAP-REV" }], "F&B")).toEqual(["FEW_REVIEWS"]);
+    expect(problemCodesFor([], [{ code: "MAP-REV" }, { code: "WEB-SSL" }, { code: "" }], "F&B")).toEqual(["MAP-REV", "WEB-SSL"]);
+  });
+});

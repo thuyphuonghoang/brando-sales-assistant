@@ -7,6 +7,7 @@ import { buildSearchPrompt, readGrounding, searchErrorMessage } from "@/lib/web-
 import type { Client, WebResearch } from "@/lib/types";
 import { generateWithFallback } from "./genai";
 import { googleMode } from "./index";
+import { researchViaSerper, serperKey } from "./serper";
 
 /** Model ưu tiên cho tra Google/Maps; không đặt thì dùng danh sách dự phòng. */
 export const searchModel = () => process.env.GEMINI_SEARCH_MODEL || GEMINI_FALLBACK_MODELS[0];
@@ -15,6 +16,8 @@ export async function researchOnGoogle(client: Client): Promise<WebResearch> {
   let model = searchModel();
   const checkedAt = Date.now();
   if (googleMode() === "mock") return mockResearch(client, model, checkedAt);
+  // Có khoá Serper.dev thì ưu tiên (không cần bật thanh toán Gemini để tra Google).
+  if (serperKey()) return researchViaSerper(client);
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return { summary: "", sources: [], queries: [], model, checkedAt, error: "Chưa cấu hình GEMINI_API_KEY — admin cần thêm khoá Gemini để tra Google." };

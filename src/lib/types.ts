@@ -77,8 +77,8 @@ export interface PlaceInfo {
   actionButtons?: string[];
   location?: { lat: number; lng: number };
   primaryType?: string;
-  /** Nguồn: "places" = Google Places API (chính xác); "gemini-maps" = Gemini đọc Google Maps (miễn phí, số liệu có thể lệch). */
-  source?: "places" | "gemini-maps";
+  /** Nguồn: "places" = Google Places API; "serper" = Google Maps qua Serper.dev; "gemini-maps" = Gemini đọc Google Maps (số liệu có thể lệch). */
+  source?: "places" | "serper" | "gemini-maps";
   googleMapsUri?: string;
 }
 

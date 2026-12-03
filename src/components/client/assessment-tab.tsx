@@ -289,8 +289,9 @@ function AssessmentEditor({
   onCancel: () => void;
   busy: boolean;
 }) {
-  const { rules } = useCatalog();
-  const codes = [...new Set(rules.map((r) => r.problem_code))];
+  const { rules, criteria } = useCatalog();
+  // Chưa có RULES_SHEET thì chọn mã vấn đề theo tab Tiêu chí của Bộ chuẩn (giống phía server).
+  const codes = rules.length ? [...new Set(rules.map((r) => r.problem_code))] : criteria.map((c) => c.code);
   const set = (patch: Partial<Assessment>) => onChange({ ...a, ...patch });
   return (
     <div className="space-y-4">

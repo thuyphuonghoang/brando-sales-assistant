@@ -69,10 +69,12 @@ export interface AssessInput {
   client: Client;
   industry: Industry;
   stats: StatItem[]; // đã lọc theo ngành + "*"
-  problemCodes: string[]; // các problem_code có trong RULES_SHEET
+  problemCodes: string[]; // các problem_code có trong RULES_SHEET (hoặc mã tiêu chí Bộ chuẩn khi chưa có RULES_SHEET)
+  /** Mô tả ngắn cho từng mã (vd. mã tiêu chí → tên chỉ số) để AI chọn đúng mã. */
+  problemLabels?: Record<string, string>;
 }
 
-function buildPrompt({ client, industry, stats, problemCodes }: AssessInput): string {
+function buildPrompt({ client, industry, stats, problemCodes, problemLabels }: AssessInput): string {
   const data = {
     doanh_nghiep: { ten: client.name, nganh: client.industry, kenh_khai_bao: client.inputs },
     du_lieu_thu_thap_google: client.place ?? "Không rõ",
@@ -93,7 +95,7 @@ ${JSON.stringify(industry.checklist, null, 2)}
 THƯ VIỆN SỐ LIỆU (chỉ được dùng các số liệu này, tham chiếu bằng id trong statIds):
 ${JSON.stringify(stats.map((s) => ({ id: s.id, text: s.stat_text, value: s.value, nguon: s.source_name, nam: s.year })), null, 2)}
 
-DANH SÁCH problem_code HỢP LỆ: ${problemCodes.join(", ")}
+DANH SÁCH problem_code HỢP LỆ: ${problemCodes.map((c) => (problemLabels?.[c] ? `${c} (${problemLabels[c]})` : c)).join(", ")}
 
 YÊU CẦU:
 1. scorecard: đúng một dòng cho mỗi item_code trong checklist. Không có dữ liệu → "Không rõ".

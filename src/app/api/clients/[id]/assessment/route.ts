@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { problemCodesFor } from "@/lib/packages";
 import { enforceStatsLibrary, scoreFromScorecard } from "@/lib/stats-guard";
 import type { Assessment, AssessmentDoc } from "@/lib/types";
 import { HttpError, loadClientFor, requireUser } from "@/server/auth";
@@ -21,12 +22,11 @@ export const POST = handle(async (_req: Request, ctx: RouteContext<"/api/clients
   const industry = catalog.industries.find((i) => i.name === client.industry);
   if (!industry) throw new HttpError(400, `Chưa có checklist cho ngành "${client.industry}". Admin cần đồng bộ lại Sheets.`);
   const stats = catalog.stats.filter((s) => s.industry === "*" || s.industry === client.industry);
-  const problemCodes = [
-    ...new Set(catalog.rules.filter((r) => r.industry === "*" || r.industry === client.industry).map((r) => r.problem_code)),
-  ];
-  if (problemCodes.length === 0) throw new HttpError(400, "RULES_SHEET chưa có problem_code nào");
+  const problemCodes = problemCodesFor(catalog.rules, catalog.criteria, client.industry);
+  if (problemCodes.length === 0) throw new HttpError(400, "Chưa có mã vấn đề: cần RULES_SHEET hoặc tab Tiêu chí trong Bộ chuẩn. Admin cần đồng bộ lại Sheets.");
 
-  const { assessment: ai, model } = await generateAssessment({ client, industry, stats, problemCodes });
+  const problemLabels = Object.fromEntries(catalog.criteria.map((c) => [c.code, [c.channel, c.label].filter(Boolean).join(" – ")]));
+  const { assessment: ai, model } = await generateAssessment({ client, industry, stats, problemCodes, problemLabels });
   const doc: AssessmentDoc = { ai, edited: null, model, generatedAt: Date.now(), generatedBy: user.uid };
   await docRef(id).set(doc);
   await adminDb()
