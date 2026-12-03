@@ -174,6 +174,19 @@ export function ResearchTab({ client, locks }: { client: Client; locks: Record<s
         </CardHeader>
         <CardContent>
           {client.mapsError && <p className="mb-2 text-sm text-amber-600">{client.mapsError}</p>}
+          {client.place?.source === "serper" && (
+            <p className="mb-2 text-xs text-muted-foreground">
+              Lấy từ <span translate="no">Google Maps</span> qua Serper.dev. Không đếm được số ảnh.
+              {client.place.googleMapsUri && (
+                <>
+                  {" "}
+                  <a className="underline" href={client.place.googleMapsUri} target="_blank" rel="noreferrer">
+                    Xem trên <span translate="no">Google Maps</span>
+                  </a>
+                </>
+              )}
+            </p>
+          )}
           {client.place?.source === "gemini-maps" && (
             <p className="mb-2 text-xs text-muted-foreground">
               Đọc bằng Gemini + <span translate="no">Google Maps</span> (miễn phí). Số liệu do AI đọc lại có thể lệch và không đếm được số ảnh; thêm khoá Google Places để có số liệu chính xác.

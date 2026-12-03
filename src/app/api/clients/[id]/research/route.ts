@@ -3,6 +3,7 @@ import { adminDb } from "@/server/firebase-admin";
 import { ConfigError } from "@/server/google";
 import { findOnMapsViaGemini } from "@/server/google/maps-gemini";
 import { findBusiness, findCompetitors } from "@/server/google/places";
+import { findOnMapsViaSerper, serperKey } from "@/server/google/serper";
 import { researchOnGoogle } from "@/server/google/web-search";
 import { handle } from "@/server/http";
 import { logActivity } from "@/server/mail";
@@ -25,9 +26,10 @@ export const POST = handle(async (_req: Request, ctx: RouteContext<"/api/clients
       return { place, competitors, mapsError: null as string | null };
     } catch (e) {
       if (!(e instanceof ConfigError)) throw e;
-      // Chưa có khoá Places → nhờ Gemini đọc Google Maps (miễn phí, số liệu có thể lệch).
+      // Chưa có khoá Places → Serper.dev (nếu có khoá), không thì nhờ Gemini đọc Google Maps (số liệu có thể lệch).
       try {
-        const r = await findOnMapsViaGemini({ name: client.name, mapsUrl: client.inputs.mapsUrl });
+        const q = { name: client.name, mapsUrl: client.inputs.mapsUrl };
+        const r = serperKey() ? await findOnMapsViaSerper(q) : await findOnMapsViaGemini(q);
         return { ...r, mapsError: null as string | null };
       } catch (e2) {
         return { place: null, competitors: [], mapsError: (e2 as Error).message || "Không đọc được Google Maps — sales nhập tay số liệu Maps." };
