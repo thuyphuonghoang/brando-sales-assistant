@@ -3,7 +3,7 @@ import { budgetAdvice, buildPackages, servicesForProblem } from "@/lib/packages"
 import { buildLines, computeTotals, flexibleLines, PricingError } from "@/lib/pricing";
 import { toPresentation } from "@/lib/present";
 import { parseCases, parsePrices, parseRules, parseStandardPackages, parseStats, parseVndNumber } from "@/lib/sheets-parse";
-import { enforceStatsLibrary, findDisallowedNumbers, allowedNumberSet, sanitizeText, scoreFromScorecard } from "@/lib/stats-guard";
+import { enforceStatsLibrary, findDisallowedNumbers, allowedNumberSet, sanitizeText, scoreFromScorecard, scoredCount } from "@/lib/stats-guard";
 import { isApproved, isDraft, QUOTE_STATUS_LABELS, type Assessment, type AssessmentDoc, type Client, type PriceItem } from "@/lib/types";
 import { caseRows, packageRows, priceRows, ruleRows, statRows } from "@/server/fixtures/sheets";
 
@@ -116,8 +116,9 @@ describe("kiểm soát số liệu (STATS_SHEET)", () => {
     expect(out.stats[0].source_url).toBe(stats[0].source_url);
     expect(out.removedSentences).toBeGreaterThanOrEqual(4);
   });
-  it("điểm theo trọng số, bỏ qua Không rõ", () => {
-    expect(scoreFromScorecard(baseAssessment().scorecard)).toBe(75);
+  it("điểm theo trọng số, Không rõ tính như chưa đạt", () => {
+    expect(scoreFromScorecard(baseAssessment().scorecard)).toBe(33);
+    expect(scoredCount(baseAssessment().scorecard)).toEqual({ known: 2, total: 3 });
   });
 });
 

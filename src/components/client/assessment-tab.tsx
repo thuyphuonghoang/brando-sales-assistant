@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
+import { scoreFromScorecard, scoredCount } from "@/lib/stats-guard";
 import type { Assessment, AssessmentDoc, CheckResult, Client } from "@/lib/types";
 import { useCatalog } from "@/hooks/firestore";
 import { SourceBadge } from "@/components/source-badge";
@@ -53,6 +54,19 @@ export function AssessmentTab({ client, assessment }: { client: Client; assessme
       toast.error((e as Error).message);
     } finally {
       setBusy(false);
+    }
+  };
+
+  // Sửa nhanh một dòng của bảng chấm điểm ngay trên bảng (không cần mở "Sửa nhận định").
+  const saveRow = async (i: number, patch: Partial<Assessment["scorecard"][number]>) => {
+    if (!assessment) return;
+    const next = structuredClone(assessment.edited ?? assessment.ai);
+    next.scorecard[i] = { ...next.scorecard[i], ...patch };
+    try {
+      await api(`/api/clients/${client.id}/assessment`, "PUT", next);
+      toast.success(`Đã lưu: ${next.scorecard[i].label}`);
+    } catch (e) {
+      toast.error((e as Error).message);
     }
   };
 
@@ -108,13 +122,24 @@ export function AssessmentTab({ client, assessment }: { client: Client; assessme
           {assessment.edited && assessment.editedAt ? ` · sửa lúc ${new Date(assessment.editedAt).toLocaleString("vi-VN")}` : ""}
         </span>
       </div>
-      <AssessmentView a={a} label={label} />
+      <AssessmentView a={a} label={label} onRowChange={showOriginal && assessment.edited ? undefined : saveRow} />
     </div>
   );
 }
 
-function AssessmentView({ a, label }: { a: Assessment; label: "AI nhận định" | "Sales nhập" }) {
+const RESULTS: CheckResult[] = ["Đạt", "Chưa đạt", "Không rõ"];
+
+function AssessmentView({
+  a,
+  label,
+  onRowChange,
+}: {
+  a: Assessment;
+  label: "AI nhận định" | "Sales nhập";
+  onRowChange?: (i: number, patch: Partial<Assessment["scorecard"][number]>) => void;
+}) {
   const statById = new Map(a.stats.map((s) => [s.statId, s]));
+  const { known, total } = scoredCount(a.scorecard);
   return (
     <>
       <Card>
@@ -123,7 +148,12 @@ function AssessmentView({ a, label }: { a: Assessment; label: "AI nhận định
             Bảng chấm điểm theo ngành <SourceBadge source={label} />
           </CardTitle>
           <CardDescription>
-            Điểm hiện diện: <span className="text-lg font-semibold text-foreground" data-testid="score">{a.score}/100</span>
+            Điểm hiện diện:{" "}
+            <span className="text-lg font-semibold text-foreground" data-testid="score">
+              {scoreFromScorecard(a.scorecard)}/100
+            </span>{" "}
+            · đã chấm {known}/{total} tiêu chí
+            {known < total && " (mục Không rõ tính là chưa đạt — chọn kết quả ngay trên bảng để cập nhật)"}
           </CardDescription>
         </CardHeader>
         <CardContent className="overflow-x-auto">
@@ -136,13 +166,44 @@ function AssessmentView({ a, label }: { a: Assessment; label: "AI nhận định
               </TableRow>
             </TableHeader>
             <TableBody>
-              {a.scorecard.map((r) => (
-                <TableRow key={r.item_code}>
-                  <TableCell>{r.label}</TableCell>
+              {a.scorecard.map((r, i) => (
+                <TableRow key={r.item_code} data-testid={`row-${r.item_code}`}>
+                  <TableCell className="whitespace-normal">{r.label}</TableCell>
                   <TableCell>
-                    <ResultPill r={r.result} />
+                    {onRowChange ? (
+                      <select
+                        aria-label={`Kết quả ${r.label}`}
+                        className={`rounded-md border px-2 py-1 text-xs font-medium ${RESULT_STYLE[r.result] ?? ""}`}
+                        value={r.result}
+                        onChange={(e) => onRowChange(i, { result: e.target.value as CheckResult })}
+                      >
+                        {RESULTS.map((x) => (
+                          <option key={x} value={x}>
+                            {x}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <ResultPill r={r.result} />
+                    )}
                   </TableCell>
-                  <TableCell className="hidden whitespace-normal text-sm text-muted-foreground sm:table-cell">{r.evidence}</TableCell>
+                  <TableCell className="min-w-48 whitespace-normal text-sm text-muted-foreground">
+                    {onRowChange ? (
+                      <Input
+                        key={r.evidence}
+                        aria-label={`Căn cứ ${r.label}`}
+                        className="h-8 text-xs"
+                        defaultValue={r.evidence === "Không rõ" ? "" : r.evidence}
+                        placeholder="Ghi căn cứ (vd. đã xem Maps: chủ có trả lời review)"
+                        onBlur={(e) => {
+                          const v = e.target.value.trim();
+                          if (v && v !== r.evidence) onRowChange(i, { evidence: v });
+                        }}
+                      />
+                    ) : (
+                      r.evidence
+                    )}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
