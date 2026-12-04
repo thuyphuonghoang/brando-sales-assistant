@@ -1,5 +1,6 @@
 "use client";
 import type { WebsiteAudit } from "@/lib/types";
+import { formatLcp, type SpeedResult } from "@/lib/pagespeed";
 import { SourceBadge } from "@/components/source-badge";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -49,16 +50,8 @@ export function WebsiteCard({ audit }: { audit: WebsiteAudit | null }) {
               <Check ok={audit.hasSchema} label="Khai báo doanh nghiệp cho Google (schema)" />
               <Check ok={!!audit.description} label="Mô tả trang cho Google" />
             </ul>
-            <p>
-              Tốc độ trên điện thoại (Google PageSpeed):{" "}
-              {audit.mobileScore == null ? (
-                <span className="text-muted-foreground">Không đo được</span>
-              ) : (
-                <Badge variant={audit.mobileScore >= 90 ? "default" : audit.mobileScore >= 50 ? "secondary" : "destructive"}>
-                  {audit.mobileScore}/100
-                </Badge>
-              )}
-            </p>
+            <SpeedLine label="Tốc độ trên điện thoại" r={audit.speed?.mobile ?? { score: audit.mobileScore }} />
+            {audit.speed && <SpeedLine label="Tốc độ trên máy tính" r={audit.speed.desktop} />}
             <p>
               Kênh liên kết trên web:{" "}
               {Object.keys(audit.social).length === 0
@@ -76,5 +69,21 @@ export function WebsiteCard({ audit }: { audit: WebsiteAudit | null }) {
         )}
       </CardContent>
     </Card>
+  );
+}
+
+function SpeedLine({ label, r }: { label: string; r: SpeedResult }) {
+  return (
+    <p>
+      {label} (Google PageSpeed):{" "}
+      {r.score == null ? (
+        <span className="text-muted-foreground">Không đo được{r.error ? ` — ${r.error}` : ""}</span>
+      ) : (
+        <>
+          <Badge variant={r.score >= 90 ? "default" : r.score >= 50 ? "secondary" : "destructive"}>{r.score}/100</Badge>
+          {r.lcpMs != null && <span className="text-muted-foreground"> · tải nội dung chính {formatLcp(r.lcpMs)}</span>}
+        </>
+      )}
+    </p>
   );
 }

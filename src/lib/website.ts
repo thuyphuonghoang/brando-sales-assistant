@@ -31,7 +31,7 @@ function meta(html: string, name: string): string | undefined {
   return tag?.match(/content=["']([^"']*)["']/i)?.[1]?.trim() || undefined;
 }
 
-export function analyzeHtml(html: string): Omit<WebsiteAudit, "url" | "finalUrl" | "reachable" | "https" | "status" | "mobileScore" | "checkedAt" | "error"> {
+export function analyzeHtml(html: string): Omit<WebsiteAudit, "url" | "finalUrl" | "reachable" | "https" | "status" | "mobileScore" | "speed" | "checkedAt" | "error"> {
   const body = text(html);
   const social: WebsiteAudit["social"] = {};
   for (const [k, re] of SOCIAL) {

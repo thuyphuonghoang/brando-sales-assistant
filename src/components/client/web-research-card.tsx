@@ -1,9 +1,10 @@
 "use client";
 import type { WebResearch } from "@/lib/types";
+import { webResearchSourceLabel } from "@/lib/web-research";
 import { SourceBadge } from "@/components/source-badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-/** Kết quả tra Google bằng Gemini: tóm tắt, câu đã tìm, các trang nguồn. */
+/** Kết quả tra Google: tóm tắt, câu đã tìm, các trang nguồn. */
 export function WebResearchCard({ data }: { data: WebResearch | null }) {
   return (
     <Card data-testid="web-research">
@@ -12,7 +13,7 @@ export function WebResearchCard({ data }: { data: WebResearch | null }) {
           Tra Google <SourceBadge source="Thu thập" />
         </CardTitle>
         <CardDescription>
-          Gemini tìm trên Google về mạng xã hội, báo chí, đánh giá ngoài Maps. Có thể lẫn doanh nghiệp trùng tên, kiểm tra nguồn trước khi dùng.
+          {data ? webResearchSourceLabel(data.model) : "Tra Google"} về mạng xã hội, báo chí, đánh giá ngoài Maps. Có thể lẫn doanh nghiệp trùng tên, kiểm tra nguồn trước khi dùng.
           {data && ` Tra lúc ${new Date(data.checkedAt).toLocaleString("vi-VN")}.`}
         </CardDescription>
       </CardHeader>

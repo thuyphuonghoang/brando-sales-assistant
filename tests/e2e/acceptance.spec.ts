@@ -119,6 +119,14 @@ test.describe("Research → Nhận định", () => {
     const industries = (await db.collection("catalog").doc("industries").get()).get("items") as { name: string; checklist: unknown[] }[];
     expect(await rows.count()).toBe(industries.find((i) => i.name === "F&B")!.checklist.length);
     await expect(page.getByTestId("problem")).toHaveCount(3);
+
+    // Sửa nhanh một dòng ngay trên bảng: lưu thành bản sales sửa, điểm tính lại.
+    const first = rows.first().locator("select");
+    await first.selectOption("Chưa đạt");
+    await expect
+      .poll(async () => ((await db.collection("clients").doc(id).collection("assessment").doc("current").get()).data() as AssessmentDoc).edited?.scorecard[0].result)
+      .toBe("Chưa đạt");
+    await expect(page.getByTestId("score")).toBeVisible();
   });
 
   test("4. Không có số liệu nào ngoài STATS_SHEET trong nhận định", async ({ page }) => {
@@ -126,8 +134,9 @@ test.describe("Research → Nhận định", () => {
     const stats = (await db.collection("catalog").doc("stats").get()).get("items") as StatItem[];
     const allowed = allowedNumberSet(stats);
     const a = ((await db.collection("clients").doc(id).collection("assessment").doc("current").get()).data() as AssessmentDoc).ai;
+    // Căn cứ của bảng chấm điểm được phép chứa số đo thật (số review, điểm PageSpeed) — là ghi chú nội bộ,
+    // /present chỉ hiện tên tiêu chí + kết quả. Mọi đoạn văn còn lại chỉ được dùng số trong thư viện.
     const texts = [
-      ...a.scorecard.map((s) => s.evidence),
       a.competitorComparison,
       a.funnelReason,
       ...a.problems.flatMap((p) => [p.title, p.detail]),

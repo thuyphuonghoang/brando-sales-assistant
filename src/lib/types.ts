@@ -1,3 +1,4 @@
+import type { SpeedResult } from "./pagespeed";
 // Mô hình dữ liệu Firestore. Xem thêm firestore.rules và CLAUDE.md.
 
 export type Role = "sales" | "lead" | "admin";
@@ -114,6 +115,8 @@ export interface WebsiteAudit {
   wordCount: number;
   /** Điểm hiệu năng mobile của Google PageSpeed (0–100); null khi không đo được. */
   mobileScore: number | null;
+  /** Kết quả PageSpeed chi tiết cho điện thoại và máy tính (bản thu thập cũ không có). */
+  speed?: { mobile: SpeedResult; desktop: SpeedResult };
   checkedAt: number;
   error?: string;
 }

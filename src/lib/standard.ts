@@ -1,6 +1,7 @@
 // Chấm điểm theo Bộ chuẩn (tab Tiêu chí) và gợi ý case (tab Case). Thuần logic, dùng chung server + client.
 // Ngưỡng đọc thẳng từ chữ trong sheet ("< 100", "100 - 500", "Top 10"), sửa sheet là đổi cách chấm.
 // Tiêu chí không đo tự động được thì dùng giá trị sales nhập; thiếu cả hai → "Không rõ", không đoán.
+import { defaultSpeedLevel, formatLcp } from "./pagespeed";
 import { slugify } from "./sheets-parse";
 import type { CaseDef, CaseMatch, CaseSuggestion, Client, Criterion, CriterionLevel, CriterionResult } from "./types";
 
@@ -84,7 +85,19 @@ function websiteValue(c: Criterion, client: Client): { level?: CriterionLevel; n
     case "WEB-SSL":
       return yesNo(w.https, "HTTPS");
     case "WEB-MOBILE":
-      return w.mobileScore == null ? null : { num: w.mobileScore, value: `${w.mobileScore}/100`, evidence: "Google PageSpeed (mobile)" };
+    case "WEB-DESKTOP": {
+      const mobile = c.code === "WEB-MOBILE";
+      const r = mobile ? (w.speed?.mobile ?? { score: w.mobileScore }) : w.speed?.desktop;
+      if (r?.score == null) return null;
+      const lcp = r.lcpMs != null ? `, tải nội dung chính ${formatLcp(r.lcpMs)}` : "";
+      return {
+        num: r.score,
+        // Sheet chưa ghi ngưỡng số → dùng ngưỡng Google (≥ 90 Mạnh, 50–89 Trung bình, < 50 Yếu).
+        level: isNumeric(c) ? undefined : defaultSpeedLevel(r.score),
+        value: `${r.score}/100${lcp}`,
+        evidence: `Google PageSpeed (${mobile ? "điện thoại" : "máy tính"})`,
+      };
+    }
     case "WEB-BOOK":
       return yesNo(w.hasBooking, "nút đặt bàn / đặt lịch");
     case "WEB-MENU":

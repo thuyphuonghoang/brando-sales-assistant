@@ -1,6 +1,7 @@
 // Dữ liệu cho chế độ trình bày (/present). Dùng whitelist: chỉ chép các field được phép,
 // KHÔNG bao giờ spread object gốc — để ghi chú nội bộ, gợi ý câu nói, phản đối, bình luận
 // không thể lọt ra HTML.
+import { scoreFromScorecard } from "./stats-guard";
 import type { AssessmentDoc, Client } from "./types";
 
 export interface PresentationData {
@@ -21,7 +22,7 @@ export function toPresentation(client: Client, assessment: AssessmentDoc | null)
   return {
     clientName: client.name,
     industry: client.industry,
-    score: a ? a.score : null,
+    score: a ? scoreFromScorecard(a.scorecard) : null,
     scorecard: a ? a.scorecard.map((r) => ({ label: r.label, result: r.result })) : [],
     place: client.place
       ? {
