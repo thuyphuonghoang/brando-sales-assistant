@@ -32,8 +32,8 @@ export function lineValues(q: Quote) {
     item_name: l.name,
     item_desc: l.description,
     item_qty: `${l.quantity} ${l.unit}`,
-    item_unit_price: formatVnd(l.unitPrice),
-    item_amount: formatVnd(l.amount),
+    item_unit_price: l.unitPrice === 0 ? "Báo giá riêng" : formatVnd(l.unitPrice),
+    item_amount: l.unitPrice === 0 ? "Báo giá riêng" : formatVnd(l.amount),
   }));
 }
 
