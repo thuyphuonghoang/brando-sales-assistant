@@ -2,7 +2,8 @@ import "server-only";
 // Gemini: tổng hợp research → nhận định. Đầu ra luôn đi qua enforceStatsLibrary
 // (loại số liệu không có trong STATS_SHEET) trước khi lưu.
 import { enforceStatsLibrary, scoreFromScorecard } from "@/lib/stats-guard";
-import type { Assessment, CheckResult, Client, Industry, StatItem } from "@/lib/types";
+import { applyMeasured, measuredNumbers } from "@/lib/scorecard";
+import type { Assessment, CheckResult, Client, CriterionResult, Industry, StatItem } from "@/lib/types";
 import { GEMINI_FALLBACK_MODELS } from "@/lib/gemini-models";
 import { generateWithFallback } from "./genai";
 import { googleMode, requireEnv } from "./index";
@@ -72,15 +73,18 @@ export interface AssessInput {
   problemCodes: string[]; // các problem_code có trong RULES_SHEET (hoặc mã tiêu chí Bộ chuẩn khi chưa có RULES_SHEET)
   /** Mô tả ngắn cho từng mã (vd. mã tiêu chí → tên chỉ số) để AI chọn đúng mã. */
   problemLabels?: Record<string, string>;
+  /** Kết quả chấm Bộ chuẩn (số đo tự động + sales nhập); ghi đè phán đoán của AI cho mục cùng mã. */
+  measured?: CriterionResult[];
 }
 
-function buildPrompt({ client, industry, stats, problemCodes, problemLabels }: AssessInput): string {
+function buildPrompt({ client, industry, stats, problemCodes, problemLabels, measured }: AssessInput): string {
   const data = {
     doanh_nghiep: { ten: client.name, nganh: client.industry, kenh_khai_bao: client.inputs },
     du_lieu_thu_thap_google: client.place ?? "Không rõ",
     kham_website: client.website ?? "Không rõ",
     tra_google: client.webResearch?.summary || "Không rõ",
     doi_thu_thu_thap: client.competitors ?? [],
+    ket_qua_do_bo_chuan: (measured ?? []).map((m) => ({ ma: m.code, chi_so: `${m.channel}: ${m.label}`, muc: m.level, gia_tri: m.value, can_cu: m.evidence })),
     sales_nhap: client.business,
     ghi_chu_noi_bo: client.sections,
   };
@@ -110,6 +114,9 @@ QUY TẮC BẮT BUỘC:
   Không nhắc lại số sao, số đánh giá, số ảnh — hệ thống tự hiển thị các số đó.
 - Khi dùng số liệu từ thư viện, ghi id vào statIds của vấn đề tương ứng.
 - Thiếu dữ liệu thì ghi "Không rõ", không suy đoán.
+- "ket_qua_do_bo_chuan" là số đo thật (PageSpeed, Maps) và đánh giá của sales: mục nào có ở đó thì chấm theo đúng mức đó.
+- Dữ liệu Maps thu thập KHÔNG có: phản hồi của chủ cho review, bài đăng của chủ, nhóm ảnh, trạng thái xác minh. Các mục này ghi "Không rõ" trừ khi sales đã nhập.
+- Chỉ chấm "Đạt" khi trích được bằng chứng cụ thể trong dữ liệu.
 - "tra_google" là tóm tắt tìm trên Google, có thể nhầm doanh nghiệp trùng tên: chỉ dùng khi khớp với các dữ liệu khác.`;
 }
 
@@ -122,8 +129,9 @@ export function finalizeAssessment(raw: Omit<Assessment, "score" | "stats" | "sc
   });
   const valid = new Set(input.problemCodes);
   const problems = raw.problems.slice(0, 3).map((p) => ({ ...p, problem_code: valid.has(p.problem_code) ? p.problem_code : "UNKNOWN" }));
-  const a: Assessment = { ...raw, scorecard: rows, problems, score: scoreFromScorecard(rows), stats: [] };
-  return enforceStatsLibrary(a, input.stats);
+  const scorecard = applyMeasured(rows, input.measured);
+  const a: Assessment = { ...raw, scorecard, problems, score: scoreFromScorecard(scorecard), stats: [] };
+  return enforceStatsLibrary(a, input.stats, { evidenceNumbers: measuredNumbers(input.measured) });
 }
 
 export async function generateAssessment(input: AssessInput): Promise<{ assessment: Assessment; model: string }> {

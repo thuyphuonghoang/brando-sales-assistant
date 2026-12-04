@@ -1,8 +1,9 @@
 import "server-only";
-// Khám website của khách: tải trang chủ (chỉ đọc, như một trình duyệt) + điểm mobile từ Google PageSpeed.
+// Khám website của khách: tải trang chủ (chỉ đọc, như một trình duyệt) + tốc độ điện thoại và máy tính từ Google PageSpeed.
 // Không đăng nhập, không gửi form. Chặn địa chỉ nội bộ để URL do sales nhập không trỏ vào hạ tầng của mình.
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { pagespeedErrorMessage, parsePagespeed, type SpeedResult, type SpeedStrategy } from "@/lib/pagespeed";
 import { analyzeHtml } from "@/lib/website";
 import type { WebsiteAudit } from "@/lib/types";
 import { googleMode } from "./google";
@@ -83,18 +84,21 @@ async function fetchPage(start: URL): Promise<{ finalUrl: URL; status: number; h
   throw new Error("Quá nhiều chuyển hướng");
 }
 
-/** Điểm hiệu năng mobile (0–100). PageSpeed chạy được không cần khoá (giới hạn thấp); có PAGESPEED_API_KEY thì dùng. */
-async function mobileScore(url: string): Promise<number | null> {
-  const q = new URLSearchParams({ url, strategy: "mobile", category: "performance" });
-  if (process.env.PAGESPEED_API_KEY) q.set("key", process.env.PAGESPEED_API_KEY);
+/** Đo tốc độ bằng Google PageSpeed (mobile hoặc desktop). Chạy được không cần khoá nhưng giới hạn rất thấp; có PAGESPEED_API_KEY thì dùng. */
+async function measureSpeed(url: string, strategy: SpeedStrategy): Promise<SpeedResult> {
+  const key = process.env.PAGESPEED_API_KEY;
+  const q = new URLSearchParams({ url, strategy, category: "performance" });
+  if (key) q.set("key", key);
   try {
-    const res = await fetch(`https://www.googleapis.com/pagespeedonline/v5/runPagespeed?${q}`, { signal: AbortSignal.timeout(45_000) });
-    if (!res.ok) return null;
-    const j = (await res.json()) as { lighthouseResult?: { categories?: { performance?: { score?: number } } } };
-    const s = j.lighthouseResult?.categories?.performance?.score;
-    return typeof s === "number" ? Math.round(s * 100) : null;
-  } catch {
-    return null;
+    const res = await fetch(`https://www.googleapis.com/pagespeedonline/v5/runPagespeed?${q}`, { signal: AbortSignal.timeout(60_000) });
+    if (!res.ok) {
+      console.error(`[pagespeed] ${strategy} ${res.status}`, (await res.text().catch(() => "")).slice(0, 200));
+      return { score: null, error: pagespeedErrorMessage(res.status, !!key) };
+    }
+    return parsePagespeed(await res.json());
+  } catch (e) {
+    const timeout = (e as Error).name === "TimeoutError";
+    return { score: null, error: timeout ? "PageSpeed đo quá lâu (trang tải rất chậm), thử lại sau." : "Không gọi được PageSpeed." };
   }
 }
 
@@ -106,7 +110,7 @@ export async function auditWebsite(raw: string): Promise<WebsiteAudit> {
   if (googleMode() === "mock") return mockAudit(u.toString(), checkedAt);
 
   try {
-    const [page, score] = await Promise.all([fetchPage(u), mobileScore(u.toString())]);
+    const [page, mobile, desktop] = await Promise.all([fetchPage(u), measureSpeed(u.toString(), "mobile"), measureSpeed(u.toString(), "desktop")]);
     const ok = page.status >= 200 && page.status < 400;
     return {
       url: u.toString(),
@@ -114,7 +118,8 @@ export async function auditWebsite(raw: string): Promise<WebsiteAudit> {
       reachable: ok,
       https: page.finalUrl.protocol === "https:",
       status: page.status,
-      mobileScore: score,
+      mobileScore: mobile.score,
+      speed: { mobile, desktop },
       checkedAt,
       ...(ok ? analyzeHtml(page.html) : empty),
       ...(ok ? {} : { error: `Website trả về mã ${page.status}` }),
@@ -150,6 +155,7 @@ function mockAudit(url: string, checkedAt: number): WebsiteAudit {
     social: { facebook: "https://facebook.com/mau" },
     wordCount: 420,
     mobileScore: 48,
+    speed: { mobile: { score: 48, lcpMs: 5200 }, desktop: { score: 82, lcpMs: 1900 } },
     checkedAt,
   };
 }

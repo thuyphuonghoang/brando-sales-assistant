@@ -56,3 +56,11 @@ export function searchErrorMessage(status: number | undefined, message: string):
   if (status === 404) return "Không có model Gemini nào dùng được với khoá này — admin đặt GEMINI_SEARCH_MODEL.";
   return "Không tra được Google lúc này — thử lại sau.";
 }
+
+/** Ai tra và ai tóm tắt, đọc từ trường model ("serper + gemini-…", "serper", hoặc model Gemini tự tra). */
+export function webResearchSourceLabel(model?: string): string {
+  if (!model) return "Tra Google";
+  if (model.startsWith("serper")) return model.includes("+") ? "Serper tra Google, Gemini tóm tắt" : "Serper tra Google (chưa có Gemini tóm tắt)";
+  if (model === "mock") return "Dữ liệu mẫu";
+  return "Gemini tra Google và tóm tắt";
+}

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { problemCodesFor } from "@/lib/packages";
+import { evaluateCriteria } from "@/lib/standard";
 import { enforceStatsLibrary, scoreFromScorecard } from "@/lib/stats-guard";
 import type { Assessment, AssessmentDoc } from "@/lib/types";
 import { HttpError, loadClientFor, requireUser } from "@/server/auth";
@@ -26,7 +27,14 @@ export const POST = handle(async (_req: Request, ctx: RouteContext<"/api/clients
   if (problemCodes.length === 0) throw new HttpError(400, "Chưa có mã vấn đề: cần RULES_SHEET hoặc tab Tiêu chí trong Bộ chuẩn. Admin cần đồng bộ lại Sheets.");
 
   const problemLabels = Object.fromEntries(catalog.criteria.map((c) => [c.code, [c.channel, c.label].filter(Boolean).join(" – ")]));
-  const { assessment: ai, model } = await generateAssessment({ client, industry, stats, problemCodes, problemLabels });
+  const { assessment: ai, model } = await generateAssessment({
+    client,
+    industry,
+    stats,
+    problemCodes,
+    problemLabels,
+    measured: evaluateCriteria(catalog.criteria, client),
+  });
   const doc: AssessmentDoc = { ai, edited: null, model, generatedAt: Date.now(), generatedBy: user.uid };
   await docRef(id).set(doc);
   await adminDb()
@@ -66,7 +74,8 @@ export const PUT = handle(async (req: Request, ctx: RouteContext<"/api/clients/[
   const body = Edited.parse(await req.json());
   const { stats } = await loadCatalog();
   const draft: Assessment = { ...body, score: scoreFromScorecard(body.scorecard), stats: [] };
-  const edited = enforceStatsLibrary(draft, stats);
+  // Căn cứ trong bảng chấm điểm là ghi chú nội bộ của sales (không hiện ở /present) nên không lọc số.
+  const edited = enforceStatsLibrary(draft, stats, { evidenceNumbers: "any" });
   await docRef(id).update({ edited, editedAt: Date.now(), editedBy: user.uid });
   await logActivity(id, user.uid, user.displayName, "Sửa nhận định");
   return { ok: true, removedSentences: edited.removedSentences ?? 0 };

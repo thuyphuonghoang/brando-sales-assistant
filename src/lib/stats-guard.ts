@@ -57,8 +57,22 @@ export function sanitizeText(text: string, allowed: Set<string>): { text: string
  * - statIds không có trong thư viện bị bỏ;
  * - danh sách `stats` (kèm nguồn) được dựng lại từ thư viện, không lấy từ AI.
  */
-export function enforceStatsLibrary(a: Assessment, library: StatItem[]): Assessment {
+export function enforceStatsLibrary(
+  a: Assessment,
+  library: StatItem[],
+  opts: {
+    /**
+     * Căn cứ của bảng chấm điểm là số đo nội bộ (không hiện ở /present): cho phép thêm các số này
+     * (số đo thu thập, sales nhập). "any" = không lọc căn cứ (bản sales tự sửa).
+     */
+    evidenceNumbers?: Iterable<string> | "any";
+  } = {},
+): Assessment {
   const allowed = allowedNumberSet(library);
+  const evidenceAllowed = new Set(allowed);
+  if (opts.evidenceNumbers && opts.evidenceNumbers !== "any") {
+    for (const t of opts.evidenceNumbers) for (const m of String(t).matchAll(NUMBER_RE)) evidenceAllowed.add(digits(m[0]));
+  }
   const byId = new Map(library.map((s) => [s.id, s]));
   let removed = 0;
   const clean = (t: string) => {
@@ -82,7 +96,12 @@ export function enforceStatsLibrary(a: Assessment, library: StatItem[]): Assessm
 
   return {
     ...a,
-    scorecard: a.scorecard.map((r) => ({ ...r, evidence: clean(r.evidence) })),
+    scorecard: a.scorecard.map((r) => {
+      if (opts.evidenceNumbers === "any") return { ...r, evidence: r.evidence?.trim() || "Không rõ" };
+      const c = sanitizeText(r.evidence ?? "", evidenceAllowed);
+      removed += c.removed;
+      return { ...r, evidence: c.text };
+    }),
     competitorComparison: clean(a.competitorComparison),
     funnelReason: clean(a.funnelReason),
     problems,
@@ -99,11 +118,15 @@ export function enforceStatsLibrary(a: Assessment, library: StatItem[]): Assessm
   };
 }
 
-/** Điểm hiện diện 0..100 theo trọng số; mục "Không rõ" không tính vào mẫu số. */
+/** Điểm hiện diện 0..100 theo trọng số. Mục "Không rõ" tính như chưa đạt (không được bỏ qua, kẻo điểm ảo 100/100). */
 export function scoreFromScorecard(rows: Assessment["scorecard"]): number {
-  const known = rows.filter((r) => r.result !== "Không rõ");
-  const total = known.reduce((s, r) => s + (r.weight || 0), 0);
+  const total = rows.reduce((s, r) => s + (r.weight || 0), 0);
   if (total === 0) return 0;
-  const got = known.filter((r) => r.result === "Đạt").reduce((s, r) => s + (r.weight || 0), 0);
+  const got = rows.filter((r) => r.result === "Đạt").reduce((s, r) => s + (r.weight || 0), 0);
   return Math.round((got / total) * 100);
+}
+
+/** Số mục đã chấm được (Đạt hoặc Chưa đạt) trên tổng số mục. */
+export function scoredCount(rows: Assessment["scorecard"]): { known: number; total: number } {
+  return { known: rows.filter((r) => r.result !== "Không rõ").length, total: rows.length };
 }
