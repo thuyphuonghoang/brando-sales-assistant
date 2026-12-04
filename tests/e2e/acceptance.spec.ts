@@ -222,6 +222,16 @@ test.describe("Báo giá", () => {
     const quote = (await db.collection("clients").doc(id).collection("quotes").doc(q1.id).get()).data() as Quote & { drivePath: string };
     expect(quote.drivePath).toBe(f.path);
     await card.getByTestId("pdf-link").click();
+
+    // Tải PDF / Excel theo nhận diện BRANDO để gửi khách
+    const pdf = await page.request.get(await card.getByTestId("download-pdf").getAttribute("href") as string);
+    expect(pdf.ok()).toBeTruthy();
+    expect(pdf.headers()["content-type"]).toBe("application/pdf");
+    expect((await pdf.body()).subarray(0, 5).toString()).toBe("%PDF-");
+    const xlsx = await page.request.get(await card.getByTestId("download-xlsx").getAttribute("href") as string);
+    expect(xlsx.ok()).toBeTruthy();
+    expect(xlsx.headers()["content-disposition"]).toContain(".xlsx");
+    expect((await xlsx.body()).subarray(0, 2).toString()).toBe("PK");
   });
 });
 
