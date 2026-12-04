@@ -45,8 +45,8 @@ export function QuotePreview({ q }: { q: Pick<Quote, "lines" | "totals" | "clien
                 <td className="border p-1.5 text-right">
                   {l.quantity} {l.unit}
                 </td>
-                <td className="border p-1.5 text-right">{formatVnd(l.unitPrice)}</td>
-                <td className="border p-1.5 text-right">{formatVnd(l.amount)}</td>
+                <td className="border p-1.5 text-right">{l.unitPrice === 0 ? "Báo giá riêng" : formatVnd(l.unitPrice)}</td>
+                <td className="border p-1.5 text-right">{l.unitPrice === 0 ? "Báo giá riêng" : formatVnd(l.amount)}</td>
               </tr>
             ))}
           </tbody>

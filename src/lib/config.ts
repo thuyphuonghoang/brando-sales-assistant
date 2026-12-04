@@ -7,8 +7,6 @@ function num(v: string | undefined, fallback: number): number {
 }
 
 export const appConfig = {
-  /** Chiết khấu (%) vượt ngưỡng này → báo giá chuyển "Chờ duyệt". */
-  discountApprovalThreshold: num(process.env.NEXT_PUBLIC_DISCOUNT_APPROVAL_THRESHOLD, 10),
   /** VAT mặc định (%). */
   vatPercent: num(process.env.NEXT_PUBLIC_VAT_PERCENT, 8),
   /** Số ngày hiệu lực của báo giá. */

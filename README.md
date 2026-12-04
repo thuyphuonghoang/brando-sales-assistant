@@ -41,7 +41,7 @@ Chạy một test: `npx vitest run tests/unit -t "tính tiền"` hoặc `npm run
    - `{{subtotal}} {{discount_percent}} {{discount_amount}} {{vat_percent}} {{vat_amount}} {{total}} {{benefits}} {{payment_terms}} {{timeline}}`
    - Một bảng có **một hàng** chứa `{{item_name}} {{item_desc}} {{item_qty}} {{item_unit_price}} {{item_amount}}` — hàng này được nhân bản theo số hạng mục.
 6. **Places API (New)** → `PLACES_API_KEY`; **Gemini** → `GEMINI_API_KEY` (tạo tại https://aistudio.google.com/apikey). `GEMINI_MODEL` (nhận định) và `GEMINI_SEARCH_MODEL` (tra Google/Maps) để trống thì app tự thử lần lượt `gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` → `gemini-2.5-flash` (khoá tạo mới không còn dùng được 2.5 Flash). **Tra Google / đọc Google Maps bằng Gemini cần khoá ở gói trả phí** (bật Billing trong AI Studio): 5.000 lượt/tháng miễn phí cho Gemini 3 trở lên, sau đó 14 USD/1.000 lượt; gói miễn phí chỉ dùng được phần nhận định. Thiếu khoá hoặc chưa bật thanh toán thì phần tra Google báo lỗi, các phần khác vẫn chạy. Chưa có `PLACES_API_KEY` thì app nhờ Gemini đọc Google Maps: số liệu do AI đọc lại có thể lệch, không đếm được số ảnh; muốn số liệu chính xác thì thêm khoá Places. **Serper.dev** (`SERPER_API_KEY`, đăng ký tại https://serper.dev, 2.500 lượt miễn phí, không cần thẻ): nếu có khoá thì app dùng Serper để tra Google (Gemini gói miễn phí chỉ tóm tắt) và đọc Google Maps khi chưa có khoá Places; thứ tự cho Maps: Places → Serper → Gemini.
-7. **Email** (@nhắc tên, mời hỗ trợ, chờ duyệt chiết khấu): cài Firebase Extension *Trigger Email from Firestore* trỏ vào collection `mail`.
+7. **Email** (@nhắc tên, mời hỗ trợ, tài khoản mới chờ duyệt): cài Firebase Extension *Trigger Email from Firestore* trỏ vào collection `mail`.
 8. **Hosting**: Firebase App Hosting (hoặc Cloud Run). Đặt các biến trong `.env.example` làm secrets/env; `GOOGLE_MODE=live`, `NEXT_PUBLIC_USE_EMULATORS=false`, bỏ `FIRESTORE_EMULATOR_HOST` / `FIREBASE_AUTH_EMULATOR_HOST`.
 
 ## Định dạng Google Sheets
@@ -58,7 +58,7 @@ Chạy một test: `npx vitest run tests/unit -t "tính tiền"` hoặc `npm run
 
 Case gợi ý: đọc cột Điều kiện nhận diện (`MÃ = chữ`, `MÃ < N`, `MÃ a - b`, `điểm sao a - b`, `điểm sao khoảng x`, `Như A2, …`); phần không đọc được hiện ra để sales tự kiểm. Chỉ tự chọn khi khớp ≥ 75% điều kiện kiểm được (tối thiểu 2) và không hoà.
 
-Bảng giá: đơn giá `0` nghĩa là **giá linh hoạt** (báo giá riêng). Báo giá có dòng giá linh hoạt tự chuyển "Chờ duyệt" để trưởng nhóm chốt giá.
+Bảng giá: đơn giá `0` nghĩa là **giá linh hoạt** (báo giá riêng). Báo giá không cần duyệt: sales tạo xong là xuất PDF và gửi khách ngay; dòng giá linh hoạt hiện "Báo giá riêng" trong PDF để sales tự thoả thuận giá.
 `RULES_SHEET_ID`, `INDUSTRY_SHEET_ID`, `STATS_SHEET_ID` chưa đặt thì lần đồng bộ bỏ qua phần đó và báo cảnh báo, các phần khác vẫn chạy.
 
 ## Giới hạn đã biết

@@ -17,7 +17,6 @@ export const POST = handle(async (_req: Request, ctx: RouteContext<"/api/clients
   const snap = await ref.get();
   if (!snap.exists) throw new HttpError(404, "Không tìm thấy báo giá");
   const q = snap.data() as Quote;
-  if (q.status === "pending_approval") throw new HttpError(400, "Báo giá đang chờ duyệt chiết khấu, chưa xuất PDF được");
 
   const clientRef = db.collection("clients").doc(id);
   const folderId = ((await clientRef.get()).get("driveFolderId") as string | undefined) ?? null;

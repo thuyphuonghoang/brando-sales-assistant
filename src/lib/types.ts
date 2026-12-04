@@ -232,7 +232,7 @@ export interface StandardPackage {
   fixedTotal: number;
   /** Số hạng mục giá linh hoạt (đơn giá 0 trong bảng giá = báo giá riêng). */
   flexibleCount: number;
-  /** Cột "Gửi báo giá" của sheet: true = "Tự gửi được", false = "Chờ anh duyệt". */
+  /** Cột "Gửi báo giá" của sheet (không còn dùng để chặn gửi — sales tự gửi mọi báo giá). */
   autoSend: boolean;
 }
 
@@ -317,14 +317,19 @@ export interface MeetingNote {
 }
 
 // ---------- Báo giá ----------
+/** "pending_approval" chỉ còn ở báo giá cũ (trước khi bỏ bước duyệt) và được xử lý như Nháp. */
 export type QuoteStatus = "draft" | "pending_approval" | "sent" | "accepted" | "rejected";
 export const QUOTE_STATUS_LABELS: Record<QuoteStatus, string> = {
   draft: "Nháp",
-  pending_approval: "Chờ duyệt",
+  pending_approval: "Nháp",
   sent: "Đã gửi",
   accepted: "Đồng ý",
   rejected: "Từ chối",
 };
+
+export function isDraft(status: QuoteStatus): boolean {
+  return status === "draft" || status === "pending_approval";
+}
 
 export interface QuoteLine {
   code: string;

@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { appConfig } from "@/lib/config";
-import { buildLines, computeTotals, flexibleLines, needsApproval } from "@/lib/pricing";
+import { buildLines, computeTotals } from "@/lib/pricing";
 import { allowedNumberSet, sanitizeText } from "@/lib/stats-guard";
-import type { AppUser, Quote } from "@/lib/types";
+import type { Quote } from "@/lib/types";
 import { loadClientFor, requireUser } from "@/server/auth";
 import { adminDb } from "@/server/firebase-admin";
 import { loadCatalog } from "@/server/google/sheets";
 import { handle } from "@/server/http";
-import { logActivity, sendMail } from "@/server/mail";
+import { logActivity } from "@/server/mail";
 
 const Body = z.object({
   packageName: z.string().max(60).default("Tuỳ chỉnh"),
@@ -28,6 +28,7 @@ const ymd = (d: Date) => d.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_
 
 // Tạo phiên bản báo giá mới. Giá lấy từ catalog (cache của PRICE_SHEET) và được SNAPSHOT vào báo giá;
 // tiền được tính hoàn toàn ở server — client chỉ gửi mã dịch vụ + số lượng + % chiết khấu.
+// Không có bước duyệt: báo giá tạo ra ở trạng thái Nháp, sales xuất PDF và gửi khách ngay.
 export const POST = handle(async (req: Request, ctx: RouteContext<"/api/clients/[id]/quotes">) => {
   const user = await requireUser();
   const { id } = await ctx.params;
@@ -37,9 +38,6 @@ export const POST = handle(async (req: Request, ctx: RouteContext<"/api/clients/
 
   const lines = buildLines(body.items, new Map(catalog.prices.map((p) => [p.code, p])));
   const totals = computeTotals(lines, body.discountPercent, appConfig.vatPercent);
-  const overDiscount = needsApproval(body.discountPercent, appConfig.discountApprovalThreshold);
-  const flexible = flexibleLines(lines);
-  const pending = overDiscount || flexible.length > 0;
 
   const statsById = new Map(catalog.stats.map((s) => [s.id, s]));
   const allowed = allowedNumberSet(catalog.stats);
@@ -67,7 +65,7 @@ export const POST = handle(async (req: Request, ctx: RouteContext<"/api/clients/
       id: ref.id,
       clientId: id,
       version,
-      status: pending ? "pending_approval" : "draft",
+      status: "draft",
       packageName: body.packageName,
       lines,
       totals,
@@ -99,22 +97,5 @@ export const POST = handle(async (req: Request, ctx: RouteContext<"/api/clients/
   });
 
   await logActivity(id, user.uid, user.displayName, `Tạo báo giá v${quote.version}`);
-  if (pending) {
-    const leads = await db.collection("users").where("teamId", "==", client.teamId).where("role", "==", "lead").get();
-    await sendMail(
-      leads.docs.map((d) => (d.data() as AppUser).email),
-      `[BRANDO] Báo giá v${quote.version} cho ${client.name} chờ duyệt`,
-      [
-        ...(overDiscount
-          ? [`${user.displayName} đề xuất chiết khấu ${body.discountPercent}% (vượt ngưỡng ${appConfig.discountApprovalThreshold}%).`]
-          : []),
-        ...(flexible.length
-          ? [`Có ${flexible.length} hạng mục giá linh hoạt cần chốt giá: ${flexible.map((l) => l.name).join(", ")}.`]
-          : []),
-        `Khách hàng: ${client.name}.`,
-      ],
-      `/clients/${id}?tab=quotes`,
-    );
-  }
   return { id: quote.id, version: quote.version, status: quote.status, totals };
 });

@@ -111,7 +111,7 @@ export function ServicesTab({
                 Tạm tính: {formatVnd(total)} (chưa VAT)
                 {custom.items.some((i) => priceMap.get(i.code)?.price === 0) && (
                   <span className="block text-xs font-normal text-muted-foreground">
-                    Chưa gồm hạng mục giá linh hoạt — báo giá sẽ chuyển chờ duyệt để chốt giá.
+                    Chưa gồm hạng mục giá linh hoạt — trong báo giá ghi “Báo giá riêng”, sales tự thoả thuận giá với khách.
                   </span>
                 )}
               </span>
@@ -259,7 +259,6 @@ function StandardPackages({
               <div key={p.code} className="space-y-2 rounded-lg border p-3" data-testid={`std-package-${p.code}`}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium">{p.tier}</span>
-                  <Badge variant={p.autoSend ? "secondary" : "outline"}>{p.autoSend ? "Tự gửi được" : "Chờ duyệt"}</Badge>
                 </div>
                 <p>
                   {formatVnd(p.fixedTotal)}

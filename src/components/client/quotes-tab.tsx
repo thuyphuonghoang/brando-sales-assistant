@@ -5,8 +5,8 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { appConfig } from "@/lib/config";
 import { firebase } from "@/lib/firebase/client";
-import { buildLines, computeTotals, formatVnd, needsApproval } from "@/lib/pricing";
-import { QUOTE_STATUS_LABELS, type AssessmentDoc, type Client, type Quote } from "@/lib/types";
+import { buildLines, computeTotals, formatVnd } from "@/lib/pricing";
+import { isDraft, QUOTE_STATUS_LABELS, type AssessmentDoc, type Client, type Quote } from "@/lib/types";
 import { useCatalog, useQuery } from "@/hooks/firestore";
 import { useAuth } from "@/components/auth-provider";
 import { QuotePreview } from "@/components/quote-preview";
@@ -124,7 +124,7 @@ function QuoteBuilder({
         timeline,
       });
       toast.success(
-        r.status === "pending_approval" ? `Đã tạo báo giá v${r.version} — chờ trưởng nhóm duyệt chiết khấu` : `Đã tạo báo giá v${r.version}`,
+        `Đã tạo báo giá v${r.version} — xuất PDF và gửi khách được ngay`,
       );
       onDone();
     } catch (e) {
@@ -152,11 +152,6 @@ function QuoteBuilder({
               value={discount}
               onChange={(e) => setDiscount(Math.min(100, Math.max(0, Number(e.target.value) || 0)))}
             />
-            {needsApproval(discount, appConfig.discountApprovalThreshold) && (
-              <p className="text-xs text-amber-600">
-                Vượt {appConfig.discountApprovalThreshold}% → báo giá sẽ ở trạng thái “Chờ duyệt” và email cho trưởng nhóm.
-              </p>
-            )}
           </div>
           <div className="flex items-center gap-2">
             <Switch id="q-benefits" checked={showBenefits} onCheckedChange={(v) => setShowBenefits(!!v)} />
@@ -222,10 +217,8 @@ function QuoteBuilder({
 }
 
 function QuoteCard({ client, q }: { client: Client; q: Quote }) {
-  const { user } = useAuth();
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
-  const isApprover = user && (user.role === "admin" || (user.role === "lead" && user.teamId === client.teamId));
 
   const act = async (action: string) => {
     setBusy(true);
@@ -254,7 +247,7 @@ function QuoteCard({ client, q }: { client: Client; q: Quote }) {
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2">
           Báo giá v{q.version} — {q.packageName}
-          <Badge variant={q.status === "pending_approval" ? "destructive" : "secondary"} data-testid="quote-status">
+          <Badge variant="secondary" data-testid="quote-status">
             {QUOTE_STATUS_LABELS[q.status]}
           </Badge>
         </CardTitle>
@@ -264,18 +257,10 @@ function QuoteCard({ client, q }: { client: Client; q: Quote }) {
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="flex flex-wrap gap-2">
-          {q.status === "pending_approval" && isApprover && (
-            <>
-              <Button size="sm" onClick={() => act("approve")} disabled={busy}>Duyệt chiết khấu</Button>
-              <Button size="sm" variant="outline" onClick={() => act("decline_approval")} disabled={busy}>Không duyệt</Button>
-            </>
-          )}
-          {q.status !== "pending_approval" && (
-            <Button size="sm" variant="outline" onClick={pdf} disabled={busy} data-testid="make-pdf">
-              {q.pdfUrl ? "Tạo lại PDF" : "Xuất PDF → Drive"}
-            </Button>
-          )}
-          {q.status === "draft" && (
+          <Button size="sm" variant="outline" onClick={pdf} disabled={busy} data-testid="make-pdf">
+            {q.pdfUrl ? "Tạo lại PDF" : "Xuất PDF → Drive"}
+          </Button>
+          {isDraft(q.status) && (
             <Button size="sm" onClick={() => act("send")} disabled={busy}>Đánh dấu đã gửi</Button>
           )}
           {q.status === "sent" && (

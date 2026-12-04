@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { budgetAdvice, buildPackages, servicesForProblem } from "@/lib/packages";
-import { buildLines, computeTotals, flexibleLines, needsApproval, PricingError } from "@/lib/pricing";
+import { buildLines, computeTotals, flexibleLines, PricingError } from "@/lib/pricing";
 import { toPresentation } from "@/lib/present";
 import { parseCases, parsePrices, parseRules, parseStandardPackages, parseStats, parseVndNumber } from "@/lib/sheets-parse";
 import { enforceStatsLibrary, findDisallowedNumbers, allowedNumberSet, sanitizeText, scoreFromScorecard } from "@/lib/stats-guard";
-import { isApproved, type Assessment, type AssessmentDoc, type Client, type PriceItem } from "@/lib/types";
+import { isApproved, isDraft, QUOTE_STATUS_LABELS, type Assessment, type AssessmentDoc, type Client, type PriceItem } from "@/lib/types";
 import { caseRows, packageRows, priceRows, ruleRows, statRows } from "@/server/fixtures/sheets";
 
 const prices = parsePrices(priceRows).items;
@@ -55,9 +55,11 @@ describe("tính tiền báo giá", () => {
   it("mã không có trong bảng giá → lỗi", () => {
     expect(() => buildLines([{ code: "NOPE", quantity: 1 }], priceMap)).toThrow(PricingError);
   });
-  it("ngưỡng duyệt chiết khấu", () => {
-    expect(needsApproval(10, 10)).toBe(false);
-    expect(needsApproval(10.5, 10)).toBe(true);
+  it("không còn bước duyệt: báo giá cũ 'Chờ duyệt' được xử lý như Nháp", () => {
+    expect(isDraft("draft")).toBe(true);
+    expect(isDraft("pending_approval")).toBe(true);
+    expect(isDraft("sent")).toBe(false);
+    expect(QUOTE_STATUS_LABELS.pending_approval).toBe("Nháp");
   });
 });
 
@@ -193,7 +195,7 @@ describe("Bộ chuẩn: gói chuẩn và case", () => {
     expect(errors).toHaveLength(1);
   });
 
-  it("báo giá có dòng giá linh hoạt phải chờ duyệt", () => {
+  it("nhận ra dòng giá linh hoạt (đơn giá 0)", () => {
     const flexMap = new Map(priceMap);
     flexMap.set("KOC-VN", { ...prices[0], code: "KOC-VN", price: 0 });
     const lines = buildLines([{ code: "GBP-OPT", quantity: 1 }, { code: "KOC-VN", quantity: 1 }], flexMap);
