@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { collection, orderBy, query } from "firebase/firestore";
+import { FileSpreadsheetIcon, FileTextIcon } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { appConfig } from "@/lib/config";
@@ -11,7 +12,7 @@ import { useCatalog, useQuery } from "@/hooks/firestore";
 import { useAuth } from "@/components/auth-provider";
 import { QuotePreview } from "@/components/quote-preview";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -90,6 +91,7 @@ function QuoteBuilder({
   const preview = computed ? (
       <QuotePreview
         q={{
+          packageName: selection.packageName,
           lines: computed.lines,
           totals: computed.totals,
           clientSnapshot: { name: client.name, industry: client.industry, address: client.place?.address },
@@ -234,7 +236,7 @@ function QuoteCard({ client, q }: { client: Client; q: Quote }) {
     setBusy(true);
     try {
       await api(`/api/clients/${client.id}/quotes/${q.id}/pdf`, "POST");
-      toast.success("Đã tạo PDF và lưu vào Drive");
+      toast.success("Đã lưu PDF vào Drive");
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -257,11 +259,28 @@ function QuoteCard({ client, q }: { client: Client; q: Quote }) {
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="flex flex-wrap gap-2">
+          <a
+            className={buttonVariants({ size: "sm" })}
+            href={`/api/clients/${client.id}/quotes/${q.id}/pdf`}
+            target="_blank"
+            rel="noreferrer"
+            data-testid="download-pdf"
+          >
+            <FileTextIcon /> Tải PDF
+          </a>
+          <a
+            className={buttonVariants({ size: "sm", variant: "outline" })}
+            href={`/api/clients/${client.id}/quotes/${q.id}/xlsx`}
+            download
+            data-testid="download-xlsx"
+          >
+            <FileSpreadsheetIcon /> Tải Excel
+          </a>
           <Button size="sm" variant="outline" onClick={pdf} disabled={busy} data-testid="make-pdf">
-            {q.pdfUrl ? "Tạo lại PDF" : "Xuất PDF → Drive"}
+            {q.pdfUrl ? "Lưu lại PDF vào Drive" : "Lưu PDF vào Drive"}
           </Button>
           {isDraft(q.status) && (
-            <Button size="sm" onClick={() => act("send")} disabled={busy}>Đánh dấu đã gửi</Button>
+            <Button size="sm" variant="secondary" onClick={() => act("send")} disabled={busy}>Đánh dấu đã gửi</Button>
           )}
           {q.status === "sent" && (
             <>
@@ -275,7 +294,7 @@ function QuoteCard({ client, q }: { client: Client; q: Quote }) {
         </div>
         {(q.pdfUrl || q.driveFolderUrl) && (
           <div className="flex flex-wrap gap-3 text-sm">
-            {q.pdfUrl && <a className="underline" href={q.pdfUrl} target="_blank" rel="noreferrer" data-testid="pdf-link">PDF</a>}
+            {q.pdfUrl && <a className="underline" href={q.pdfUrl} target="_blank" rel="noreferrer" data-testid="pdf-link">PDF trên Drive</a>}
             {q.docUrl && <a className="underline" href={q.docUrl} target="_blank" rel="noreferrer">Google Docs</a>}
             {q.driveFolderUrl && <a className="underline" href={q.driveFolderUrl} target="_blank" rel="noreferrer">Thư mục Drive</a>}
           </div>
