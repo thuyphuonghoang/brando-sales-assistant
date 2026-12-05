@@ -99,6 +99,7 @@ service cloud.firestore {
     }
 
     match /mail/{id} { allow read, write: if false; }
+    match /usage/{id} { allow read, write: if false; }
     match /_mock/{path=**} { allow read, write: if false; }
   }
 }

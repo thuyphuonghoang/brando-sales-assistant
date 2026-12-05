@@ -1,7 +1,11 @@
 // Chấm điểm theo Bộ chuẩn (tab Tiêu chí) và gợi ý case (tab Case). Thuần logic, dùng chung server + client.
 // Ngưỡng đọc thẳng từ chữ trong sheet ("< 100", "100 - 500", "Top 10"), sửa sheet là đổi cách chấm.
 // Tiêu chí không đo tự động được thì dùng giá trị sales nhập; thiếu cả hai → "Không rõ", không đoán.
+import { describeLangs, langStats, matchAreaOption, suggestArea } from "./area";
+import { describeHint } from "./ota-hints";
+import { lowShare, pct, replyShare } from "./outscraper";
 import { defaultSpeedLevel, formatLcp } from "./pagespeed";
+import { missingGroups } from "./photo-audit";
 import { slugify } from "./sheets-parse";
 import type { CaseDef, CaseMatch, CaseSuggestion, Client, Criterion, CriterionLevel, CriterionResult } from "./types";
 
@@ -66,7 +70,7 @@ export function categoryOptions(c: Criterion): string[] {
 }
 
 // ---------- Đo tự động từ dữ liệu Google Maps đã thu thập ----------
-const VI_CHARS = /[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i;
+type Auto = { level?: CriterionLevel; num?: number; value?: string; evidence: string; category?: string; hint?: string };
 
 /** Tên Map vi phạm: viết hoa toàn bộ hoặc nhồi từ khóa (nhiều dấu ngăn cách). */
 export function nameViolates(name: string): boolean {
@@ -77,8 +81,14 @@ export function nameViolates(name: string): boolean {
 }
 
 /** Tiêu chí website (mã WEB-*): tự chấm từ kết quả khám website nếu tab Tiêu chí có các mã này. */
-function websiteValue(c: Criterion, client: Client): { level?: CriterionLevel; num?: number; value?: string; evidence: string } | null {
+function websiteValue(c: Criterion, client: Client): Auto | null {
   const w = client.website;
+  if (c.code === "WEB-EXIST") {
+    if (w?.reachable) return { level: "Mạnh", value: "Có", evidence: `Khám website: ${w.finalUrl ?? w.url}` };
+    if (w && !w.reachable) return { level: "Yếu", value: "Không mở được", evidence: `Website ${w.url} không truy cập được` };
+    if (client.place && !client.place.website && !client.inputs.website) return { level: "Yếu", value: "Chưa có", evidence: "Hồ sơ Google Maps không có website, sales chưa nhập link" };
+    return null;
+  }
   if (!w || !w.reachable) return null;
   const yesNo = (ok: boolean, what: string) => ({ level: (ok ? "Mạnh" : "Yếu") as CriterionLevel, value: ok ? "Có" : "Chưa có", evidence: `Khám website: ${what}` });
   switch (c.code) {
@@ -111,40 +121,120 @@ function websiteValue(c: Criterion, client: Client): { level?: CriterionLevel; n
   }
 }
 
-function autoValue(c: Criterion, client: Client): { level?: CriterionLevel; num?: number; value?: string; evidence: string } | null {
-  if (c.code.startsWith("WEB-")) return websiteValue(c, client);
+/** Số review trung vị của các đối thủ gần (để biết mức cạnh tranh khu vực). */
+export function competitorMedian(client: Client): { median: number; n: number } | null {
+  const xs = (client.competitors ?? []).map((p) => p.reviewCount).filter((n): n is number => n != null).sort((a, b) => a - b);
+  if (!xs.length) return null;
+  const mid = Math.floor(xs.length / 2);
+  return { median: xs.length % 2 ? xs[mid] : Math.round((xs[mid - 1] + xs[mid]) / 2), n: xs.length };
+}
+
+/** Chữ review đọc được: Outscraper (≈20 review mới nhất) nếu có, không thì 5 review của Places. */
+function reviewTexts(client: Client): { texts: string[]; from: string } {
+  const out = client.mapsExtra?.reviews?.map((r) => r.text).filter((t) => t.trim());
+  if (out?.length) return { texts: out, from: `${out.length} review mới nhất (Outscraper)` };
+  const pl = (client.place?.recentReviews ?? []).map((r) => r.text).filter((t) => t.trim());
+  return { texts: pl, from: `${pl.length} review gần đây (Google Places)` };
+}
+
+export function foreignShare(client: Client): number | null {
+  const s = langStats(reviewTexts(client).texts);
+  return s.total >= 3 ? s.foreign / s.total : null;
+}
+
+const fmtDate = (ms: number) => new Date(ms).toLocaleDateString("vi-VN");
+
+function mapsValue(c: Criterion, client: Client): Auto | null {
   const p = client.place;
-  if (!p) return null;
+  const x = client.mapsExtra;
   switch (c.code) {
-    case "MAP-REV":
-      return p.reviewCount != null ? { num: p.reviewCount, value: `${p.reviewCount} review`, evidence: "Google Places API" } : null;
+    case "MAP-REV": {
+      if (p?.reviewCount == null) return null;
+      const m = competitorMedian(client);
+      return {
+        num: p.reviewCount,
+        value: `${p.reviewCount} review`,
+        evidence: `Google Places API${m ? ` · ${m.n} đối thủ gần có trung vị ${m.median} review (${p.reviewCount >= m.median ? "ngang hoặc hơn" : "kém"} đối thủ)` : ""}`,
+      };
+    }
+    case "MAP-RATING":
+      return p?.rating != null ? { num: p.rating, value: `${p.rating} sao`, evidence: "Google Places API" } : null;
     case "MAP-BOOK": {
-      const has = !!p.actionButtons?.includes("Đặt chỗ");
-      return { level: has ? "Mạnh" : "Yếu", value: has ? "Có" : "Chưa có", evidence: "Nút hành động trên hồ sơ Google" };
+      if (!p && !x) return null;
+      const links = x?.bookingLinks ?? [];
+      const has = !!p?.actionButtons?.includes("Đặt chỗ") || links.length > 0;
+      return { level: has ? "Mạnh" : "Yếu", value: has ? "Có" : "Chưa có", evidence: links.length ? `Link đặt chỗ trên Maps: ${links.slice(0, 2).join(", ")}` : "Nút hành động trên hồ sơ Google" };
     }
     case "MAP-NAME": {
+      if (!p) return null;
       const bad = nameViolates(p.name);
       return { level: bad ? "Yếu" : "Mạnh", value: p.name, evidence: bad ? "Tên viết hoa toàn bộ hoặc nhồi từ khóa" : "Không thấy dấu hiệu vi phạm" };
     }
     case "MAP-LANG": {
-      const texts = (p.recentReviews ?? []).map((r) => r.text).filter((t) => t.trim());
-      if (texts.length === 0) return null;
-      const foreign = texts.filter((t) => /[a-z]/i.test(t) && !VI_CHARS.test(t)).length;
-      return {
-        value: foreign ? `${foreign}/${texts.length} review gần đây không phải tiếng Việt` : "Review gần đây đều tiếng Việt",
-        evidence: "Mẫu review gần đây từ Google Places (chưa phải toàn bộ review)",
-      };
+      const { texts, from } = reviewTexts(client);
+      const s = langStats(texts);
+      if (!s.total) return null;
+      return { value: s.foreign ? describeLangs(s) : "Review gần đây đều tiếng Việt", evidence: `Đọc ${from}` };
+    }
+    case "MAP-VERIFIED":
+      return x?.verified == null ? null : { level: x.verified ? "Mạnh" : "Yếu", value: x.verified ? "Đã xác minh" : "Chưa xác minh", evidence: "Outscraper (Google Maps)" };
+    case "MAP-LOW": {
+      const l = lowShare(x);
+      return l ? { num: Math.round(l.share * 100), value: `${pct(l.share)} review 1–3 sao (${l.low}/${l.total})`, evidence: "Phân bố sao từ Outscraper" } : null;
+    }
+    case "MAP-REPLY": {
+      const r = replyShare(x);
+      return r ? { num: Math.round(r.share * 100), value: `${pct(r.share)} review có chủ trả lời (${r.replied}/${r.total} review mới nhất)`, evidence: "Outscraper (Google Maps)" } : null;
+    }
+    case "MAP-POST": {
+      if (x?.postsLast30 == null) return null;
+      const n = x.postsLast30;
+      // Sheet ghi chữ ("< 1 bài/tháng", "1 bài/3 tuần", "Đăng hàng ngày") → quy về số bài 30 ngày; ô ngưỡng có số thì dùng ngưỡng sheet.
+      const level: CriterionLevel = n >= 20 ? "Mạnh" : n >= 1 ? "Trung bình" : "Yếu";
+      return { num: n, level, value: `${n} bài trong 30 ngày${x.latestPostAt ? `, bài mới nhất ${fmtDate(x.latestPostAt)}` : ""}`, evidence: "Bài viết chủ sở hữu (Outscraper)" };
+    }
+    case "MAP-MENU":
+      return x?.menuLink ? { value: "Có link menu trên Maps", evidence: "Outscraper chỉ biết có menu, chưa rõ dạng chữ có giá hay ảnh", hint: "Sales mở menu trên Maps: dạng chữ có giá thì chọn Mạnh, ảnh chụp thì chọn Yếu" } : null;
+    case "MAP-PHOTO": {
+      const a = client.photoAudit;
+      if (!a || a.error || !a.checked) return null;
+      const miss = missingGroups(a);
+      const has = Object.entries(a.groups).map(([g, n]) => `${g} ${n}`).join(", ");
+      return { level: miss.length ? "Yếu" : "Mạnh", value: miss.length ? `Thiếu ảnh: ${miss.join(", ")}` : "Đủ 4 nhóm ảnh", evidence: `Gemini xem ${a.checked} ảnh Maps (${has || "không ảnh nào thuộc 4 nhóm"})` };
+    }
+    case "AREA": {
+      const opts = categoryOptions(c);
+      const g = suggestArea(p?.address, foreignShare(client));
+      const cat = g && matchAreaOption(g.kind, opts);
+      return cat ? { category: cat, value: `Gợi ý: ${cat}`, evidence: `${g!.reason} — sales chọn để xác nhận` } : null;
     }
     default:
       return null;
   }
 }
 
+/** Gợi ý chưa đủ tin cậy để tự chấm: Tripadvisor / Booking / Agoda đọc từ kết quả Google. */
+function hintFor(c: Criterion, client: Client): string | undefined {
+  const h = client.otaHints;
+  if (!h || h.error) return undefined;
+  if (c.code.startsWith("TRIP-")) return describeHint(h.tripadvisor, "Tripadvisor");
+  if (c.code.startsWith("OTA")) {
+    const parts = [describeHint(h.booking, "Booking.com"), describeHint(h.agoda, "Agoda")].filter((x) => x && !x.startsWith("Google không thấy"));
+    return parts.length ? parts.join(" · ") : "Google không thấy trang Booking.com / Agoda của khách — sales kiểm tra lại";
+  }
+  return undefined;
+}
+
+function autoValue(c: Criterion, client: Client): Auto | null {
+  if (c.code.startsWith("WEB-")) return websiteValue(c, client);
+  return mapsValue(c, client);
+}
+
 /** Chấm toàn bộ tiêu chí cho một khách. Giá trị sales nhập ưu tiên hơn số đo tự động. */
 export function evaluateCriteria(criteria: Criterion[], client: Client): CriterionResult[] {
   const manual = client.business?.criteria ?? {};
   return criteria.map((c) => {
-    const base = { code: c.code, channel: c.channel, label: c.label };
+    const base = { code: c.code, channel: c.channel, label: c.label, scored: c.scored !== false, ...(hintFor(c, client) ? { hint: hintFor(c, client) } : {}) };
     const typed = (manual[c.code] ?? "").trim();
     const numeric = isNumeric(c);
 
@@ -172,7 +262,8 @@ export function evaluateCriteria(criteria: Criterion[], client: Client): Criteri
         if (l) level = l;
         else evidence += ` — giá trị chưa thuộc mức nào trong Bộ chuẩn`;
       }
-      return { ...base, level, value: auto.value, evidence, source: "Thu thập" };
+      if (auto.hint && !base.hint) Object.assign(base, { hint: auto.hint });
+      return { ...base, level, value: auto.value, evidence, source: "Thu thập", ...(auto.category ? { category: auto.category } : {}) };
     }
     return { ...base, level: "Không rõ", evidence: c.how ? `Chưa có dữ liệu (cần: ${c.how})` : "Chưa có dữ liệu", source: "Chưa có dữ liệu" };
   });
@@ -227,6 +318,8 @@ function numericFact(code: string, client: Client): number | null {
   const typed = client.business?.criteria?.[code];
   if (typed && Number.isFinite(parseNum(typed))) return parseNum(typed);
   if (code === "MAP-REV" && client.place?.reviewCount != null) return client.place.reviewCount;
+  if (code === "MAP-RATING" && client.place?.rating != null) return client.place.rating;
+  if (code === "MAP-POST" && client.mapsExtra?.postsLast30 != null) return client.mapsExtra.postsLast30;
   return null;
 }
 
@@ -245,8 +338,8 @@ export function checkCondition(cond: Condition, client: Client, results: Map<str
     }
     case "text": {
       const res = results.get(cond.code);
-      const typed = client.business?.criteria?.[cond.code];
-      // Tiêu chí phân loại (AREA…): so khớp chữ sales chọn.
+      const typed = client.business?.criteria?.[cond.code] || res?.category;
+      // Tiêu chí phân loại (AREA…): so khớp chữ sales chọn (hoặc nhóm app gợi ý khi sales chưa chọn).
       if (typed && !(LEVELS as string[]).includes(typed) && !Number.isFinite(parseNum(typed))) {
         const a = slugify(typed);
         const b = slugify(cond.expected);

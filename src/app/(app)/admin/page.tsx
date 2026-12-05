@@ -6,6 +6,7 @@ import { isApproved, type AppUser, type Role } from "@/lib/types";
 import { useCatalog, useUsers } from "@/hooks/firestore";
 import { useAuth } from "@/components/auth-provider";
 import { PageHeader } from "@/components/page-header";
+import { UsageCard } from "@/components/admin/usage-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -93,6 +94,8 @@ export default function AdminPage() {
           )}
         </CardContent>
       </Card>
+
+      <UsageCard />
 
       <Card>
         <CardHeader>
