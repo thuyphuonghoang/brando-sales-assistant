@@ -11,7 +11,8 @@ import {
   type SerperPlace,
   type SerperReview,
 } from "@/lib/serper";
-import type { Client, PlaceInfo, WebResearch } from "@/lib/types";
+import { hintFor, type OrganicLike } from "@/lib/ota-hints";
+import type { Client, OtaHints, PlaceInfo, WebResearch } from "@/lib/types";
 import { generateWithFallback } from "./genai";
 import { expandMapsUrl } from "./places";
 
@@ -96,5 +97,29 @@ export async function researchViaSerper(client: Client): Promise<WebResearch> {
     }
   } catch (e) {
     return { summary: "", sources: [], queries, model: "serper", checkedAt, error: (e as Error).message || "Không tra được Google lúc này." };
+  }
+}
+
+/**
+ * Gợi ý Tripadvisor / Booking / Agoda qua 2 lượt tìm Google (Serper). Chỉ là gợi ý từ đoạn trích, sales xác nhận.
+ * Không có khoá Serper → null (giữ như cũ).
+ */
+export async function findOtaHints(client: Pick<Client, "name">, city?: string): Promise<OtaHints | null> {
+  if (!serperKey()) return null;
+  const checkedAt = Date.now();
+  const q = [client.name, city].filter(Boolean).join(" ");
+  try {
+    const [trip, ota] = await Promise.all([
+      call<{ organic?: OrganicLike[] }>("search", { q: `${q} tripadvisor`, num: 10 }).then((r) => r.organic ?? []),
+      call<{ organic?: OrganicLike[] }>("search", { q: `${q} booking.com OR agoda`, num: 10 }).then((r) => r.organic ?? []),
+    ]);
+    return {
+      tripadvisor: hintFor("tripadvisor", trip, client.name),
+      booking: hintFor("booking", ota, client.name),
+      agoda: hintFor("agoda", ota, client.name),
+      checkedAt,
+    };
+  } catch (e) {
+    return { checkedAt, error: (e as Error).message };
   }
 }

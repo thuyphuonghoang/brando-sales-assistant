@@ -103,11 +103,38 @@ export function CaseSuggestionBox({ suggestion, cases }: { suggestion: ReturnTyp
   );
 }
 
+/** Link mở đúng chỗ để sales tự kiểm tra các chỉ tiêu không quét tự động được. */
+export function checkLink(client: Client, code: string): { href: string; label: string } | null {
+  const q = encodeURIComponent(client.place?.name || client.name);
+  if (code === "FB-ADS" || code === "IG-ADS")
+    return { href: `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=VN&q=${q}&search_type=keyword_unordered`, label: "Mở Thư viện quảng cáo Meta" };
+  if (code.startsWith("TRIP-")) {
+    const url = client.otaHints?.tripadvisor?.url;
+    return { href: url || `https://www.tripadvisor.com.vn/Search?q=${q}`, label: url ? "Mở trang Tripadvisor" : "Tìm trên Tripadvisor" };
+  }
+  if (code === "FB-FREQ" || code === "FB-CARE") return client.inputs.fanpage ? { href: client.inputs.fanpage, label: "Mở Fanpage" } : null;
+  if (code === "IG-FREQ") return client.inputs.instagram ? { href: client.inputs.instagram, label: "Mở Instagram" } : null;
+  if (code === "MAP-MENU" && client.mapsExtra?.menuLink) return { href: client.mapsExtra.menuLink, label: "Mở menu trên Maps" };
+  if (code.startsWith("MAP-") && client.inputs.mapsUrl) return { href: client.inputs.mapsUrl, label: "Mở Google Maps" };
+  return null;
+}
+
+function CheckLink({ client, code }: { client: Client; code: string }) {
+  const l = checkLink(client, code);
+  if (!l) return null;
+  return (
+    <a href={l.href} target="_blank" rel="noreferrer" className="text-xs text-primary underline underline-offset-2" data-testid={`check-${code}`}>
+      {l.label}
+    </a>
+  );
+}
+
 export function StandardScoreCard({ client }: { client: Client }) {
   const { criteria, cases, results, suggestion } = useStandardScore(client);
   if (criteria.length === 0) return null;
   const byCode = new Map(results.map((r) => [r.code, r]));
   const known = results.filter((r) => r.level !== "Không rõ").length;
+  const missing = results.filter((r) => r.level === "Không rõ" && r.scored !== false);
 
   return (
     <Card data-testid="standard-score">
@@ -121,6 +148,19 @@ export function StandardScoreCard({ client }: { client: Client }) {
       </CardHeader>
       <CardContent className="space-y-3">
         {cases.length > 0 && <CaseSuggestionBox suggestion={suggestion} cases={cases} />}
+        {missing.length > 0 && (
+          <div className="rounded-lg border border-dashed p-3 text-xs" data-testid="missing-criteria">
+            <div className="mb-1 font-medium text-sm">Còn {missing.length} chỉ tiêu chưa rõ — sales kiểm tra hoặc hỏi khách:</div>
+            <ul className="list-disc space-y-0.5 pl-4 text-muted-foreground">
+              {missing.map((r) => (
+                <li key={r.code}>
+                  {r.channel}: {r.label}
+                  {r.hint ? ` — ${r.hint}` : ""}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div className="divide-y">
           {criteria.map((c) => {
             const r = byCode.get(c.code)!;
@@ -133,7 +173,14 @@ export function StandardScoreCard({ client }: { client: Client }) {
                   <div className="text-xs text-muted-foreground">
                     {r.value ? `${r.value} · ` : ""}
                     {r.evidence}
+                    {r.scored === false && " · không tính điểm"}
                   </div>
+                  {r.hint && (
+                    <div className="text-xs text-primary" data-testid={`hint-${c.code}`}>
+                      Gợi ý: {r.hint}
+                    </div>
+                  )}
+                  <CheckLink client={client} code={c.code} />
                 </div>
                 <Badge variant={LEVEL_VARIANT[r.level]} data-testid={`level-${c.code}`}>
                   {r.level}

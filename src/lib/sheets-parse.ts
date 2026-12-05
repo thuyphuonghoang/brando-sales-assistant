@@ -213,8 +213,21 @@ export function parseCriteria(rows: Row[]): Criterion[] {
       mid: cell(r, t.col("trung-binh")),
       strong: cell(r, t.col("manh")),
       note: cell(r, t.col("ghi-chu")),
+      scored: parseScored(cell(r, t.col("tinh-diem"))),
+      weight: parseWeight(cell(r, t.col("trong-so"))),
     }))
     .filter((c) => c.code);
+}
+
+/** Cột "Tính điểm": "Không", "Ko", "No", "0", "x" → false; còn lại (kể cả trống) → true. */
+export function parseScored(text: string): boolean {
+  return !/^(khong|ko|k|no|n|0|false|x)$/.test(key(text));
+}
+
+/** Cột "Trọng số": "3", "0,5", "1.5" → số dương; trống hoặc sai → 1. */
+export function parseWeight(text: string): number {
+  const n = Number(text.replace(",", "."));
+  return text && Number.isFinite(n) && n > 0 ? n : 1;
 }
 
 /**
@@ -231,11 +244,14 @@ export const DEFAULT_INDUSTRY_NAMES = [
 ];
 
 export function defaultIndustries(criteria: Criterion[]): Industry[] {
-  const checklist: ChecklistItem[] = criteria.map((c) => ({
-    item_code: c.code,
-    label: `${c.channel}: ${c.label}`,
-    how_to_check: [c.weak && `Yếu: ${c.weak}`, c.mid && `Trung bình: ${c.mid}`, c.strong && `Mạnh: ${c.strong}`].filter(Boolean).join(" · ") || c.note,
-    weight: 1,
-  }));
+  // Dòng "Tính điểm = Không" (khu vực, ngôn ngữ, quảng cáo…) vẫn hiện ở thẻ Bộ chuẩn nhưng không vào bảng chấm điểm.
+  const checklist: ChecklistItem[] = criteria
+    .filter((c) => c.scored !== false)
+    .map((c) => ({
+      item_code: c.code,
+      label: `${c.channel}: ${c.label}`,
+      how_to_check: [c.weak && `Yếu: ${c.weak}`, c.mid && `Trung bình: ${c.mid}`, c.strong && `Mạnh: ${c.strong}`].filter(Boolean).join(" · ") || c.note,
+      weight: c.weight ?? 1,
+    }));
   return DEFAULT_INDUSTRY_NAMES.map((name) => ({ id: slugify(name), name, checklist }));
 }

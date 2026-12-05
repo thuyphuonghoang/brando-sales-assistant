@@ -72,6 +72,8 @@ export interface PlaceInfo {
   phone?: string;
   website?: string;
   photoCount?: number;
+  /** Tên tài nguyên ảnh Places (places/…/photos/…), tối đa 6 — dùng để phân loại ảnh. */
+  photoRefs?: string[];
   reviewCount?: number;
   rating?: number;
   recentReviews?: { author?: string; rating?: number; text: string; time?: string }[];
@@ -81,6 +83,53 @@ export interface PlaceInfo {
   /** Nguồn: "places" = Google Places API; "serper" = Google Maps qua Serper.dev; "gemini-maps" = Gemini đọc Google Maps (số liệu có thể lệch). */
   source?: "places" | "serper" | "gemini-maps";
   googleMapsUri?: string;
+}
+
+/** Dữ liệu Google Maps lấy qua Outscraper (nhãn "Thu thập"). Trường thiếu = Outscraper không trả. */
+export interface MapsExtra {
+  verified?: boolean;
+  /** Số review theo sao: { "1": 3, "2": 1, … "5": 120 }. */
+  reviewsPerScore?: Record<string, number>;
+  /** Số bài viết chủ sở hữu trong 30 ngày gần nhất và tổng số bài Outscraper đọc được. */
+  postsLast30?: number;
+  postsTotal?: number;
+  latestPostAt?: number;
+  photosCount?: number;
+  menuLink?: string;
+  bookingLinks?: string[];
+  /** Review mới nhất (tối đa ~20) kèm trả lời của chủ. */
+  reviews?: { rating?: number; text: string; ownerAnswer?: string; at?: number }[];
+  checkedAt: number;
+  error?: string;
+}
+
+export type PhotoGroup = "sản phẩm" | "không gian" | "nhân viên" | "khách hàng";
+
+export interface PhotoAudit {
+  /** Số ảnh thuộc từng nhóm. */
+  groups: Partial<Record<PhotoGroup, number>>;
+  checked: number;
+  checkedAt: number;
+  error?: string;
+}
+
+export interface OtaHint {
+  found: boolean;
+  url?: string;
+  reviews?: number;
+  /** Thứ hạng trong khu vực (Tripadvisor), vd. 12 trên 345. */
+  rank?: number;
+  rankOf?: number;
+  rating?: number;
+  snippet?: string;
+}
+
+export interface OtaHints {
+  tripadvisor?: OtaHint;
+  booking?: OtaHint;
+  agoda?: OtaHint;
+  checkedAt: number;
+  error?: string;
 }
 
 /** Kết quả tra Google bằng Gemini (Grounding with Google Search), nhãn "Thu thập". */
@@ -157,6 +206,12 @@ export interface Client {
   webResearch?: WebResearch | null;
   /** Lý do không thu thập được Google Maps (vd. chưa có khoá Places). */
   mapsError?: string | null;
+  /** Dữ liệu Maps mà Places API không có (xác minh, phân bố sao, bài viết, phản hồi review…) — từ Outscraper. */
+  mapsExtra?: MapsExtra | null;
+  /** Phân loại ảnh Google Maps bằng Gemini (MAP-PHOTO). */
+  photoAudit?: PhotoAudit | null;
+  /** Gợi ý Tripadvisor / Booking / Agoda đọc từ đoạn trích kết quả Google — sales xác nhận trước khi dùng. */
+  otaHints?: OtaHints | null;
   researchedAt?: number | null;
   createdAt: number;
   updatedAt: number;
@@ -183,6 +238,10 @@ export interface Criterion {
   mid: string;
   strong: string;
   note: string;
+  /** Cột "Tính điểm": "Không" → chỉ hiển thị làm thông tin (khu vực, ngôn ngữ, chạy quảng cáo…), không vào điểm hiện diện. Thiếu = tính. */
+  scored?: boolean;
+  /** Cột "Trọng số" (vd. 3, 0,5). Thiếu hoặc không đọc được = 1. */
+  weight?: number;
 }
 
 export type CriterionLevel = "Yếu" | "Trung bình" | "Mạnh" | "Không rõ";
@@ -196,6 +255,12 @@ export interface CriterionResult {
   value?: string;
   evidence: string;
   source: "Thu thập" | "Sales nhập" | "Chưa có dữ liệu";
+  /** Tiêu chí phân loại (AREA…): nhóm app tự gợi ý khi sales chưa chọn. */
+  category?: string;
+  /** Gợi ý chưa đủ tin cậy để tự chấm (vd. số review Tripadvisor đọc từ Google) — sales xác nhận rồi nhập. */
+  hint?: string;
+  /** false = dòng chỉ để tham khảo, không vào điểm (cột "Tính điểm" = Không). */
+  scored?: boolean;
 }
 
 export interface CaseMatch {
