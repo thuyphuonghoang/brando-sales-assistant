@@ -294,3 +294,50 @@ test("8. Catalog trống (emulator vừa khởi động lại) → tự đồng 
   await expect(page.locator("#c-industry option", { hasText: "F&B" })).toHaveCount(1, { timeout: 15_000 });
   await expect(page.getByText("Chưa có danh sách ngành")).toHaveCount(0);
 });
+
+test("9. Sales chọn Team X sau đăng nhập → thấy tiêu chí, case, gói Team X; báo giá dùng giá Team X; chỉ admin đổi team", async ({ page, browser }) => {
+  await db.collection("_mock").doc("sheets").delete();
+  await syncAsAdmin(browser);
+  const email = `salesx-${Date.now().toString(36)}@brando.vn`;
+  await login(page, email, "Sales Team X", "x");
+  await expect(page.getByTestId("current-team")).toContainText("Team X");
+  expect((await db.collection("users").doc(await uidOf(email)).get()).get("serviceTeam")).toBe("x");
+
+  const id = await createClient(page, unique("Website SEO Mẫu"));
+  await page.goto(`/clients/${id}`);
+  await expect(page.getByTestId("score-team")).toHaveText("Team X");
+  await expect(page.getByTestId("criterion-SEO-DR")).toBeVisible();
+  await expect(page.getByTestId("criterion-AREA")).toHaveCount(0); // tiêu chí Agency không hiện
+  // Sales nhập DR, traffic, entity tay → nhận diện case X1.
+  await page.getByLabel("Số liệu Domain Rating (Ahrefs)").fill("5");
+  await page.getByLabel("Số liệu Domain Rating (Ahrefs)").blur();
+  await page.getByLabel("Số liệu Traffic tự nhiên / tháng").fill("300");
+  await page.getByLabel("Số liệu Traffic tự nhiên / tháng").blur();
+  await page.getByLabel("Mức Social entity đồng bộ NAP").selectOption("Yếu");
+  await expect(page.getByTestId("case-suggestion")).toContainText("X1");
+
+  await page.goto(`/clients/${id}?tab=services`);
+  const pkg = page.getByTestId("std-package-X1-T");
+  await expect(pkg).toContainText("Giải pháp: 50 từ khóa + 3 GP + 1 báo tỉnh");
+  await expect(pkg).toContainText(formatVnd(5_500_000));
+  await pkg.getByRole("button", { name: "Chọn & tuỳ chỉnh" }).click();
+  await page.getByTestId("use-selection").click();
+  await page.getByTestId("create-quote").click();
+  await expect(page.getByTestId("quote-card")).toHaveCount(1, { timeout: 15_000 });
+  const q = (await db.collection("clients").doc(id).collection("quotes").get()).docs[0].data() as Quote;
+  expect(q.lines.map((l) => [l.code, l.quantity, l.unitPrice])).toEqual([
+    ["KW-50", 1, 1_200_000],
+    ["GP", 3, 900_000],
+    ["PRESS-LOCAL", 1, 1_600_000],
+  ]);
+  expect(q.totals.subtotal).toBe(5_500_000);
+
+  // Đã chọn team thì sales không tự đổi được; admin đổi được.
+  const self = await page.request.post("/api/me/service-team", { data: { serviceTeam: "agency" } });
+  expect(self.status()).toBe(403);
+  const admin = await newUserPage(browser, "admin@brando.vn", "Quản Trị");
+  const res = await admin.request.patch(`/api/admin/users/${await uidOf(email)}`, { data: { serviceTeam: "agency" } });
+  expect(res.ok(), await res.text()).toBeTruthy();
+  await admin.context().close();
+  await expect(page.getByTestId("current-team")).toContainText("Team Agency", { timeout: 10_000 });
+});

@@ -3,6 +3,15 @@ import type { SpeedResult } from "./pagespeed";
 
 export type Role = "sales" | "lead" | "admin";
 
+/** Team dịch vụ của sales: Agency (Map, Trip, social…) hoặc Team X (SEO, báo, entity). Khác với teamId (nhóm của trưởng nhóm). */
+export type ServiceTeam = "agency" | "x";
+export const SERVICE_TEAMS: ServiceTeam[] = ["agency", "x"];
+export const SERVICE_TEAM_LABELS: Record<ServiceTeam, string> = { agency: "Team Agency", x: "Team X" };
+export const SERVICE_TEAM_HINTS: Record<ServiceTeam, string> = {
+  agency: "Google Maps, Tripadvisor, Booking, Fanpage, KOC — tiêu chí, case A1–A6 và gói Tiết kiệm / Premium / VIP.",
+  x: "SEO website, báo chí, entity, Google Maps local — tiêu chí, case X1–X4 và gói 5 mức Tiết kiệm → VIPP.",
+};
+
 export interface AppUser {
   uid: string;
   email: string;
@@ -10,6 +19,8 @@ export interface AppUser {
   photoURL?: string | null;
   role: Role;
   teamId: string;
+  /** Thiếu = chưa chọn: sau đăng nhập app hỏi sales chọn team. */
+  serviceTeam?: ServiceTeam;
   active: boolean;
   /** false = tài khoản mới đang chờ admin duyệt. Thiếu field (user cũ) = đã duyệt. */
   approved?: boolean;
@@ -294,6 +305,18 @@ export interface CaseDef {
   why?: string;
   result?: string;
   longTerm?: string;
+  /** Tab "X - Case": mỗi case có nhiều trường hợp theo mức ngân sách (X1-T … X1-X). Tab Case Agency không có. */
+  variants?: CaseVariant[];
+}
+
+/** Một trường hợp trong case Team X (một dòng dưới dòng "Chung cho case"). */
+export interface CaseVariant {
+  code: string; // vd. X1-T, trùng mã gói trong tab X - Gói
+  tier: string;
+  fit: string; // Phù hợp khi
+  solution: string;
+  result: string;
+  longTerm: string;
 }
 
 /** Gói chuẩn theo case × mức (tab Gói của Bộ chuẩn), vd. A1-T = case A1, mức Tiết kiệm. */

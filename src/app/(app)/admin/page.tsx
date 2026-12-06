@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { isApproved, type AppUser, type Role } from "@/lib/types";
+import { isApproved, SERVICE_TEAM_LABELS, SERVICE_TEAMS, type AppUser, type Role, type ServiceTeam } from "@/lib/types";
 import { useCatalog, useUsers } from "@/hooks/firestore";
 import { useAuth } from "@/components/auth-provider";
 import { PageHeader } from "@/components/page-header";
@@ -18,6 +18,7 @@ export default function AdminPage() {
   const { user } = useAuth();
   const users = useUsers();
   const catalog = useCatalog();
+  const xCatalog = useCatalog("x");
   const [busy, setBusy] = useState(false);
 
   if (user?.role !== "admin") return <p className="text-sm text-destructive">Chỉ admin được truy cập trang này.</p>;
@@ -25,8 +26,10 @@ export default function AdminPage() {
   const sync = async () => {
     setBusy(true);
     try {
-      const r = await api<{ prices: number; rules: number; industries: number; stats: number; packages: number; criteria: number; errors: string[] }>("/api/admin/sync", "POST");
-      toast.success(`Đã đồng bộ: ${r.prices} dịch vụ, ${r.packages} gói chuẩn, ${r.criteria} tiêu chí, ${r.rules} quy tắc, ${r.industries} ngành, ${r.stats} số liệu`);
+      const r = await api<{ prices: number; rules: number; industries: number; stats: number; packages: number; criteria: number; xPackages: number; xCriteria: number; xCases: number; errors: string[] }>("/api/admin/sync", "POST");
+      toast.success(
+        `Đã đồng bộ: ${r.prices} dịch vụ, Agency ${r.packages} gói / ${r.criteria} tiêu chí, Team X ${r.xPackages} gói / ${r.xCriteria} tiêu chí / ${r.xCases} case, ${r.rules} quy tắc, ${r.industries} ngành, ${r.stats} số liệu`,
+      );
       r.errors.forEach((e) => toast.warning(e));
     } catch (e) {
       toast.error((e as Error).message);
@@ -35,7 +38,7 @@ export default function AdminPage() {
     }
   };
 
-  const patch = async (u: AppUser, body: Partial<Pick<AppUser, "role" | "teamId" | "active" | "approved">>) => {
+  const patch = async (u: AppUser, body: Partial<Pick<AppUser, "role" | "teamId" | "serviceTeam" | "active" | "approved">>) => {
     try {
       await api(`/api/admin/users/${u.uid}`, "PATCH", body);
       return true;
@@ -109,6 +112,10 @@ export default function AdminPage() {
           <p>
             {catalog.prices.length} dịch vụ · {catalog.rules.length} quy tắc · {catalog.industries.length} ngành · {catalog.stats.length} số liệu
           </p>
+          <p data-testid="catalog-teams">
+            Team Agency: {catalog.packages.length} gói, {catalog.cases.length} case, {catalog.criteria.length} tiêu chí · Team X: {xCatalog.packages.length} gói,{" "}
+            {xCatalog.cases.length} case, {xCatalog.criteria.length} tiêu chí
+          </p>
           <p className="text-muted-foreground">
             Lần đồng bộ cuối: {catalog.syncedAt ? new Date(catalog.syncedAt).toLocaleString("vi-VN") : "chưa đồng bộ"}
           </p>
@@ -130,6 +137,7 @@ export default function AdminPage() {
                 <TableHead>Tên</TableHead>
                 <TableHead>Email</TableHead>
                 <TableHead>Vai trò</TableHead>
+                <TableHead>Team</TableHead>
                 <TableHead>Nhóm</TableHead>
                 <TableHead>Trạng thái</TableHead>
                 <TableHead>Hoạt động</TableHead>
@@ -150,6 +158,21 @@ export default function AdminPage() {
                       <option value="sales">Sales</option>
                       <option value="lead">Trưởng nhóm</option>
                       <option value="admin">Admin</option>
+                    </select>
+                  </TableCell>
+                  <TableCell>
+                    <select
+                      className="h-8 rounded-lg border border-input bg-card px-2 text-sm"
+                      aria-label={`Team của ${u.email}`}
+                      value={u.serviceTeam ?? ""}
+                      onChange={(e) => e.target.value && patch(u, { serviceTeam: e.target.value as ServiceTeam })}
+                    >
+                      <option value="">Chưa chọn</option>
+                      {SERVICE_TEAMS.map((t) => (
+                        <option key={t} value={t}>
+                          {SERVICE_TEAM_LABELS[t]}
+                        </option>
+                      ))}
                     </select>
                   </TableCell>
                   <TableCell>

@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { budgetAdvice, buildPackages, servicesForProblem } from "@/lib/packages";
 import { formatVnd } from "@/lib/pricing";
-import type { AssessmentDoc, CaseDef, Client, PackageOption, PriceItem, StandardPackage } from "@/lib/types";
+import { SERVICE_TEAM_LABELS, type AssessmentDoc, type CaseDef, type Client, type PackageOption, type PriceItem, type StandardPackage } from "@/lib/types";
 import { useCatalog } from "@/hooks/firestore";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -25,7 +25,7 @@ export function ServicesTab({
   assessment: AssessmentDoc | null;
   onUse: (s: Selection) => void;
 }) {
-  const { prices, rules, packages: standard, cases } = useCatalog();
+  const { prices, rules, packages: standard, cases, team } = useCatalog();
   const { suggestion } = useStandardScore(client);
   const priceMap = useMemo(() => new Map(prices.map((p) => [p.code, p])), [prices]);
   const a = assessment ? (assessment.edited ?? assessment.ai) : null;
@@ -42,6 +42,8 @@ export function ServicesTab({
 
   const standardCard = (
     <StandardPackages
+      key={team}
+      teamLabel={SERVICE_TEAM_LABELS[team]}
       packages={standard}
       cases={cases}
       suggested={suggestion.pick}
@@ -201,14 +203,16 @@ export function ServicesTab({
   );
 }
 
-/** Gói chuẩn từ Bộ chuẩn (tab Gói × Case): chọn case → xem 5 mức và dùng làm phương án. */
+/** Gói chuẩn từ Bộ chuẩn theo team (tab Gói × Case hoặc X - Gói × X - Case): chọn case → xem các mức và dùng làm phương án. */
 function StandardPackages({
+  teamLabel,
   packages,
   cases,
   suggested,
   priceMap,
   onPick,
 }: {
+  teamLabel: string;
   packages: StandardPackage[];
   cases: CaseDef[];
   suggested: string | null;
@@ -225,7 +229,7 @@ function StandardPackages({
   return (
     <Card data-testid="standard-packages">
       <CardHeader>
-        <CardTitle>Gói chuẩn theo case</CardTitle>
+        <CardTitle>Gói chuẩn theo case · {teamLabel}</CardTitle>
         <CardDescription>Theo tab Gói và Case của Bộ chuẩn. Giá lấy từ bảng giá đã đồng bộ, chưa VAT.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
@@ -253,13 +257,43 @@ function StandardPackages({
             {current.goal ? ` — Mục tiêu: ${current.goal}` : ""}
           </p>
         )}
+        {current?.situation && current.variants && (
+          <div className="space-y-1 rounded-lg bg-muted/50 p-3 text-xs" data-testid="case-frame">
+            <p>
+              <span className="font-medium">Hiện trạng:</span> {current.situation}
+            </p>
+            {current.problem && (
+              <p>
+                <span className="font-medium">Vấn đề:</span> {current.problem}
+              </p>
+            )}
+            {current.why && (
+              <p>
+                <span className="font-medium">Vì sao chọn giải pháp:</span> {current.why}
+              </p>
+            )}
+          </div>
+        )}
         {list.length > 0 && (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {list.map((p) => (
               <div key={p.code} className="space-y-2 rounded-lg border p-3" data-testid={`std-package-${p.code}`}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium">{p.tier}</span>
+                  <code className="text-xs text-muted-foreground">{p.code}</code>
                 </div>
+                {(() => {
+                  const v = current?.variants?.find((x) => x.code === p.code);
+                  if (!v) return null;
+                  return (
+                    <div className="space-y-1 text-xs text-muted-foreground">
+                      {v.fit && <p>Phù hợp khi: {v.fit}</p>}
+                      {v.solution && <p className="text-foreground">Giải pháp: {v.solution}</p>}
+                      {v.result && <p>Kết quả kỳ vọng: {v.result}</p>}
+                      {v.longTerm && <p>Dài hạn: {v.longTerm}</p>}
+                    </div>
+                  );
+                })()}
                 <p>
                   {formatVnd(p.fixedTotal)}
                   {p.flexibleCount > 0 && (

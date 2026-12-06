@@ -133,13 +133,32 @@ function bodyRows(rows: Row[], at: number, untilBlank: boolean): Row[] {
 
 const cell = (r: Row, i: number) => (i >= 0 ? String(r[i] ?? "").trim() : "");
 
+/**
+ * Tab "Case" (Agency): một dòng mỗi case. Tab "X - Case" (Team X): dòng đầu của mỗi mã là "Chung cho case"
+ * (hiện trạng, vấn đề, điều kiện…), các dòng sau cùng mã là từng trường hợp theo mức (X1-T, X1-C…).
+ */
 export function parseCases(rows: Row[]): CaseDef[] {
   const t = findTable(rows, ["ma-case"]);
   if (!t) return [];
-  return bodyRows(rows, t.at, false)
-    .map((r) => ({
-      code: cell(r, t.col("ma-case")),
-      name: cell(r, t.col("nganh-tham-chieu")),
+  const byCode = new Map<string, CaseDef>();
+  for (const r of bodyRows(rows, t.at, false)) {
+    const code = cell(r, t.col("ma-case"));
+    if (!code) continue;
+    const existing = byCode.get(code);
+    if (existing) {
+      (existing.variants ??= []).push({
+        code: cell(r, t.col("truong-hop")),
+        tier: cell(r, t.col("muc-ngan-sach")),
+        fit: cell(r, t.col("phu-hop-khi")),
+        solution: cell(r, t.col("giai-phap")),
+        result: cell(r, t.col("ket-qua-ky-vong")),
+        longTerm: cell(r, t.col("hieu-qua-dai-han")),
+      });
+      continue;
+    }
+    byCode.set(code, {
+      code,
+      name: cell(r, t.col("nganh-tham-chieu")) || cell(r, t.col("phu-hop-khi")),
       signals: cell(r, t.col("dieu-kien-nhan-dien")),
       group: cell(r, t.col("nhom-dich-vu")),
       goal: cell(r, t.col("muc-tieu-tu-van")),
@@ -148,8 +167,46 @@ export function parseCases(rows: Row[]): CaseDef[] {
       why: cell(r, t.col("vi-sao-chon-giai-phap")),
       result: cell(r, t.col("ket-qua-ky-vong")),
       longTerm: cell(r, t.col("hieu-qua-dai-han")),
-    }))
-    .filter((c) => c.code);
+    });
+  }
+  return [...byCode.values()];
+}
+
+/**
+ * Bảng giá viết cho người đọc (tab "X - Bảng giá"): Mã DV | Nền tảng | Dịch vụ | Phạm vi / điều kiện | ĐVT | Đơn giá.
+ * "Báo giá riêng" / trống → giá 0 (hạng mục giá linh hoạt), giống bảng giá Agency.
+ */
+export function parseStandardPrices(rows: Row[], label = "X - Bảng giá"): { items: PriceItem[]; errors: string[] } {
+  const t = findTable(rows, ["ma-dv", "don-gia"]);
+  if (!t) return { items: [], errors: rows.length ? [`Tab ${label}: không thấy cột Mã DV, Đơn giá`] : [] };
+  const errors: string[] = [];
+  const items: PriceItem[] = [];
+  bodyRows(rows, t.at, false).forEach((r, i) => {
+    const code = cell(r, t.col("ma-dv"));
+    if (!code) return;
+    const raw = cell(r, t.col("don-gia"));
+    const n = parseVndNumber(raw);
+    if (raw && !Number.isFinite(n) && !/rieng|lien-he|linh-hoat/.test(key(raw))) {
+      errors.push(`Tab ${label} hàng ${t.at + i + 2}: giá "${raw}" của ${code} không đọc được`);
+      return;
+    }
+    items.push({
+      code,
+      name: cell(r, t.col("dich-vu")) || code,
+      group: cell(r, t.col("nen-tang")),
+      description: cell(r, t.col("pham-vi")),
+      unit: cell(r, t.col("dvt")),
+      price: Number.isFinite(n) ? n : 0,
+      effective_from: "",
+    });
+  });
+  return { items, errors };
+}
+
+/** Gộp bảng giá Team X vào bảng giá chung: mã đã có (dùng chung với Agency) giữ giá Agency. */
+export function mergePrices(base: PriceItem[], extra: PriceItem[]): PriceItem[] {
+  const seen = new Set(base.map((p) => p.code));
+  return [...base, ...extra.filter((p) => !seen.has(p.code))];
 }
 
 /**
@@ -159,10 +216,11 @@ export function parseCases(rows: Row[]): CaseDef[] {
 export function parseStandardPackages(
   rows: Row[],
   prices: PriceItem[],
+  label = "Gói",
 ): { items: StandardPackage[]; errors: string[] } {
   const errors: string[] = [];
   const detail = findTable(rows, ["ma-goi", "ma-dv"]);
-  if (!detail) return { items: [], errors: rows.length ? ["Tab Gói: không thấy bảng chi tiết (cột Mã gói, Mã DV)"] : [] };
+  if (!detail) return { items: [], errors: rows.length ? [`Tab ${label}: không thấy bảng chi tiết (cột Mã gói, Mã DV)`] : [] };
 
   const summary = findTable(rows, ["ma-goi", "gui-bao-gia"]);
   const autoSend = new Map<string, boolean>();
@@ -182,7 +240,7 @@ export function parseStandardPackages(
     const qty = parseVndNumber(cell(r, detail.col("so-luong")) || "1");
     const quantity = Number.isFinite(qty) && qty > 0 ? qty : 1;
     const price = priceMap.get(svc);
-    if (!price) errors.push(`Tab Gói hàng ${detail.at + i + 2}: mã ${svc} (gói ${code}) không có trong bảng giá`);
+    if (!price) errors.push(`Tab ${label} hàng ${detail.at + i + 2}: mã ${svc} (gói ${code}) không có trong bảng giá`);
     let pkg = byCode.get(code);
     if (!pkg) {
       pkg = {

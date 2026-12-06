@@ -28,14 +28,24 @@ export async function approveByEmail(email: string) {
   await Promise.all(snap.docs.map((d) => d.ref.update({ approved: true, active: true })));
 }
 
-/** Đăng nhập; tài khoản mới (chờ duyệt) được duyệt tự động để vào app. */
-export async function login(page: Page, email: string, name: string) {
+/**
+ * Đăng nhập; tài khoản mới (chờ duyệt) được duyệt tự động để vào app. Tài khoản chưa chọn team thì chọn `team`
+ * (mặc định Team Agency) ở màn "Bạn thuộc team nào?".
+ */
+export async function login(page: Page, email: string, name: string, team: "agency" | "x" = "agency") {
   await submitLogin(page, email, name);
   const user = page.getByTestId("current-user");
   const pending = page.getByTestId("pending-approval");
   await expect(user.or(pending)).toBeVisible({ timeout: 30_000 });
   if (await pending.isVisible()) await approveByEmail(email);
   await expect(user).toHaveText(name, { timeout: 30_000 });
+  const chooser = page.getByTestId("choose-team");
+  const teamLabel = page.getByTestId("current-team");
+  await expect(chooser.or(teamLabel)).toBeVisible({ timeout: 30_000 });
+  if (await chooser.isVisible()) {
+    await page.getByTestId(`choose-team-${team}`).click();
+    await expect(chooser).toHaveCount(0, { timeout: 15_000 });
+  }
 }
 
 export async function newUserPage(browser: Browser, email: string, name: string) {
