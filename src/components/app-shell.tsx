@@ -94,6 +94,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
             </p>
           </div>
+          {!locked &&
+            (user.serviceTeam ? (
+              <p className="text-sm" data-testid="pending-team">
+                Team đã chọn: <span className="font-medium">{SERVICE_TEAM_LABELS[user.serviceTeam]}</span>
+              </p>
+            ) : (
+              <ChooseTeam compact />
+            ))}
           <Button variant="outline" onClick={signOut}>
             Đăng xuất
           </Button>
@@ -164,7 +172,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 }
 
 /** Lần đầu vào app: sales chọn team để app hiện đúng tiêu chí, case và gói. Đổi sau đó do admin làm ở /admin. */
-function ChooseTeam() {
+function ChooseTeam({ compact = false }: { compact?: boolean }) {
   const [busy, setBusy] = useState<ServiceTeam | null>(null);
   const choose = async (t: ServiceTeam) => {
     setBusy(t);
@@ -177,21 +185,21 @@ function ChooseTeam() {
     }
   };
   return (
-    <div className="mx-auto max-w-2xl space-y-6 py-8 text-center" data-testid="choose-team">
+    <div className={cn("mx-auto max-w-2xl text-center", compact ? "space-y-3 border-t pt-4" : "space-y-6 py-8")} data-testid="choose-team">
       <div className="space-y-2">
-        <h1 className="text-2xl font-semibold">Bạn thuộc team nào?</h1>
+        <h1 className={cn("font-semibold", compact ? "text-base" : "text-2xl")}>Bạn thuộc team nào?</h1>
         <p className="text-sm text-muted-foreground">
           App sẽ hiện tiêu chí chấm điểm, case và gói báo giá của team bạn chọn. Muốn đổi team sau này thì nhờ admin đổi ở trang Quản trị.
         </p>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className={cn("grid gap-4", !compact && "sm:grid-cols-2")}>
         {SERVICE_TEAMS.map((t) => (
           <button
             key={t}
             type="button"
             disabled={!!busy}
             onClick={() => choose(t)}
-            className="space-y-2 rounded-2xl border bg-card p-6 text-left shadow-sm transition hover:border-primary hover:shadow-md disabled:opacity-60"
+            className={cn("space-y-2 rounded-2xl border bg-card text-left shadow-sm", compact ? "p-4" : "p-6", "transition hover:border-primary hover:shadow-md disabled:opacity-60")}
             data-testid={`choose-team-${t}`}
           >
             <div className="text-lg font-semibold text-primary">{SERVICE_TEAM_LABELS[t]}</div>
