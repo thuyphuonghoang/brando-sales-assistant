@@ -170,3 +170,14 @@ describe("Đếm lượt miễn phí", async () => {
     expect(usageMessage(PAID_SERVICES[0], forecast(420, 500, now))).toContain("khoảng 1 ngày");
   });
 });
+
+describe("Câu gợi ý cho sales", async () => {
+  const { askText, missingBusinessQuestions } = await import("@/lib/questions");
+  it("chỉ số có câu gợi ý riêng, chỉ số khác dùng cột Cách lấy dữ liệu", () => {
+    expect(askText("FB-ADS")).toContain("Thư viện quảng cáo");
+    expect(askText("XYZ", "Đếm tay")).toBe("Kiểm tra: Đếm tay");
+  });
+  it("nhắc hỏi thông tin kinh doanh còn thiếu", () => {
+    expect(missingBusinessQuestions({ business: { goals: "Tăng khách", budget: 10_000_000 } }).map((q) => q.field)).toEqual(["decisionMaker", "timeline"]);
+  });
+});

@@ -1,6 +1,7 @@
 "use client";
 import { useMemo } from "react";
 import { toast } from "sonner";
+import { askText, missingBusinessQuestions } from "@/lib/questions";
 import { categoryOptions, evaluateCriteria, isNumeric, levelOptions, suggestCase } from "@/lib/standard";
 import type { CaseDef, Client, Criterion, CriterionLevel, CriterionResult } from "@/lib/types";
 import { useCatalog } from "@/hooks/firestore";
@@ -134,7 +135,9 @@ export function StandardScoreCard({ client }: { client: Client }) {
   if (criteria.length === 0) return null;
   const byCode = new Map(results.map((r) => [r.code, r]));
   const known = results.filter((r) => r.level !== "Không rõ").length;
-  const missing = results.filter((r) => r.level === "Không rõ" && r.scored !== false);
+  const missing = results.filter((r) => r.level === "Không rõ" && (r.scored !== false || r.code === "AREA"));
+  const howBy = new Map(criteria.map((c) => [c.code, c.how]));
+  const biz = missingBusinessQuestions(client);
 
   return (
     <Card data-testid="standard-score">
@@ -148,17 +151,36 @@ export function StandardScoreCard({ client }: { client: Client }) {
       </CardHeader>
       <CardContent className="space-y-3">
         {cases.length > 0 && <CaseSuggestionBox suggestion={suggestion} cases={cases} />}
-        {missing.length > 0 && (
-          <div className="rounded-lg border border-dashed p-3 text-xs" data-testid="missing-criteria">
-            <div className="mb-1 font-medium text-sm">Còn {missing.length} chỉ tiêu chưa rõ — sales kiểm tra hoặc hỏi khách:</div>
-            <ul className="list-disc space-y-0.5 pl-4 text-muted-foreground">
-              {missing.map((r) => (
-                <li key={r.code}>
-                  {r.channel}: {r.label}
-                  {r.hint ? ` — ${r.hint}` : ""}
-                </li>
-              ))}
-            </ul>
+        {(missing.length > 0 || biz.length > 0) && (
+          <div className="space-y-2 rounded-lg border border-dashed p-3 text-xs" data-testid="missing-criteria">
+            {missing.length > 0 && (
+              <>
+                <div className="font-medium text-sm">Còn {missing.length} chỉ số chưa rõ — sales tự xem hoặc hỏi khách:</div>
+                <ul className="list-disc space-y-1 pl-4 text-muted-foreground">
+                  {missing.map((r) => (
+                    <li key={r.code}>
+                      <span className="text-foreground">
+                        {r.channel}: {r.label}
+                      </span>
+                      {r.hint && <span className="text-primary"> — {r.hint}</span>}
+                      {askText(r.code, howBy.get(r.code)) && <div>{askText(r.code, howBy.get(r.code))}</div>}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {biz.length > 0 && (
+              <>
+                <div className="font-medium text-sm">Cần hỏi khách để chọn gói (điền ở mục Thông tin kinh doanh):</div>
+                <ul className="list-disc space-y-1 pl-4 text-muted-foreground" data-testid="missing-business">
+                  {biz.map((q) => (
+                    <li key={q.field}>
+                      <span className="text-foreground">{q.label}</span>: &ldquo;{q.ask}&rdquo;
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
           </div>
         )}
         <div className="divide-y">
