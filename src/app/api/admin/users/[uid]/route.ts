@@ -6,6 +6,7 @@ import { handle } from "@/server/http";
 const Body = z.object({
   role: z.enum(["sales", "lead", "admin"]).optional(),
   teamId: z.string().min(1).max(60).optional(),
+  serviceTeam: z.enum(["agency", "x"]).optional(),
   active: z.boolean().optional(),
   approved: z.boolean().optional(),
 });

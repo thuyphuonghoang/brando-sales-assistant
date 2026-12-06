@@ -91,3 +91,45 @@ export const criteriaRows = [
   ["TRIP-REV", "Tripadvisor", "Số review", "Tripadvisor Content API", "< 30", "30 - 50 (ổn)", "> 100", "Khoảng 51 - 100 chưa được xếp mức", ""],
   ["AREA", "Khu vực", "Khu vực kinh doanh và tệp khách local", "Địa chỉ trên Map + kiểm tra Facebook", "", "", "", "Phân loại: khu phố Tây, thành phố du lịch, khu dân cư local", ""],
 ];
+
+// Bộ chuẩn Team X (mock): tab "X - Bảng giá", "X - Tiêu chí", "X - Case", "X - Gói" — bố cục như sheet thật,
+// dữ liệu rút gọn. GBP-OPT dùng chung mã với bảng giá Agency (giữ giá Agency).
+export const xPriceRows = [
+  ["Mã DV", "Nền tảng", "Dịch vụ", "Phạm vi / điều kiện", "ĐVT", "Đơn giá (VNĐ, chưa VAT)", "Loại giá", "NCC", "Nguồn"],
+  ["KW-50", "SEO", "Nghiên cứu bộ 50 từ khóa", "", "Bộ", "1.200.000", "Cố định", "Team X", ""],
+  ["GP", "SEO", "Guest post phù hợp chủ đề", "", "Bài", "900.000", "Cố định", "", ""],
+  ["PRESS-LOCAL", "Báo chí", "Báo tỉnh / linkdo", "", "Bài", "1.600.000", "Cố định", "", ""],
+  ["GBP-OPT", "Google Maps", "Tối ưu Google Business Profile", "Dùng chung mã với Agency", "Gói", "7.777.000", "Cố định", "", ""],
+];
+
+export const xCriteriaRows = [
+  ["Mã", "Kênh", "Chỉ số", "Cách lấy dữ liệu", "Yếu", "Trung bình", "Mạnh", "Ghi chú", "Nguồn", "Tính điểm", "Trọng số", "Ai nhập"],
+  ["SEO-DR", "SEO", "Domain Rating (Ahrefs)", "Sales tra Ahrefs", "< 10", "10 - 30", "> 30", "", "", "", "2", "Sales"],
+  ["SEO-TRAFFIC", "SEO", "Traffic tự nhiên / tháng", "Sales tra Ahrefs / Semrush", "< 1.000", "1.000 - 10.000", "> 10.000", "", "", "", "", "Sales"],
+  ["ENTITY", "Entity", "Social entity đồng bộ NAP", "Sales kiểm tra", "Dưới 100", "", "Trên 100", "", "", "", "", "Sales"],
+  ["MAP-REV", "Google Maps", "Số review", "Google Places API", "< 100", "100 - 500", "> 500", "Dùng chung với Agency", "", "Không", "", "Tự động"],
+];
+
+export const xCaseRows = [
+  ["Mã case", "Trường hợp", "Mức ngân sách", "Điều kiện nhận diện (theo tab X - Tiêu chí)", "Phù hợp khi", "Nhóm dịch vụ", "Hiện trạng", "Vấn đề", "Giải pháp", "Vì sao chọn giải pháp", "Kết quả kỳ vọng", "Hiệu quả dài hạn"],
+  ["X1", "Chung cho case", "", "SEO-DR = Yếu; SEO-TRAFFIC = Yếu; ENTITY = Yếu", "Website mới hoặc yếu", "SEO", "Website mới, traffic thấp", "Google chưa đủ tín hiệu tin cậy", "", "Từ khóa + entity + GP tạo nền tín hiệu", "", ""],
+  ["X1", "X1-T", "Tiết kiệm", "", "Khách muốn thử SEO", "", "", "", "50 từ khóa + 3 GP + 1 báo tỉnh", "", "Tên thương hiệu ra trang 1", "Nâng mức khi có ngân sách"],
+  ["X1", "X1-C", "Cơ bản", "", "Ngân sách thấp", "", "", "", "50 từ khóa + 5 GP + 1 báo tỉnh", "", "Từ khóa ngách có thứ hạng", "Bổ sung content theo quý"],
+];
+
+export const xPackageRows = [
+  ["Mức ngân sách", "Trần ngân sách (VNĐ)"],
+  ["Tiết kiệm", 7000000],
+  [],
+  ["Mã gói", "Case", "Mức", "Tổng phần giá cố định (VNĐ)", "Số hạng mục giá linh hoạt", "Trần mức (VNĐ)", "So với trần", "Gửi báo giá"],
+  ["X1-T", "X1", "Tiết kiệm", 5500000, 0, 7000000, "Trong trần", "Tự gửi được"],
+  ["X1-C", "X1", "Cơ bản", 7300000, 0, 10000000, "Trong trần", "Tự gửi được"],
+  [],
+  ["Mã gói", "Case", "Mức", "Mã DV", "Dịch vụ", "Số lượng", "Đơn giá (VNĐ)", "Thành tiền (VNĐ)", "Ghi chú"],
+  ["X1-T", "X1", "Tiết kiệm", "KW-50", "Nghiên cứu bộ 50 từ khóa", 1, 1200000, 1200000],
+  ["X1-T", "X1", "Tiết kiệm", "GP", "Guest post phù hợp chủ đề", 3, 900000, 2700000],
+  ["X1-T", "X1", "Tiết kiệm", "PRESS-LOCAL", "Báo tỉnh / linkdo", 1, 1600000, 1600000],
+  ["X1-C", "X1", "Cơ bản", "KW-50", "Nghiên cứu bộ 50 từ khóa", 1, 1200000, 1200000],
+  ["X1-C", "X1", "Cơ bản", "GP", "Guest post phù hợp chủ đề", 5, 900000, 4500000],
+  ["X1-C", "X1", "Cơ bản", "PRESS-LOCAL", "Báo tỉnh / linkdo", 1, 1600000, 1600000],
+];

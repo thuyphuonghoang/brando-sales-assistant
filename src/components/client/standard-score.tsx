@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { toast } from "sonner";
 import { askText, missingBusinessQuestions } from "@/lib/questions";
 import { categoryOptions, evaluateCriteria, isNumeric, levelOptions, suggestCase } from "@/lib/standard";
-import type { CaseDef, Client, Criterion, CriterionLevel, CriterionResult } from "@/lib/types";
+import { SERVICE_TEAM_LABELS, type CaseDef, type Client, type Criterion, type CriterionLevel, type CriterionResult } from "@/lib/types";
 import { useCatalog } from "@/hooks/firestore";
 import { useFieldActions } from "@/hooks/collab";
 import { SourceBadge } from "@/components/source-badge";
@@ -20,11 +20,11 @@ const LEVEL_VARIANT: Record<CriterionLevel, "destructive" | "secondary" | "defau
 
 /** Kết quả chấm Bộ chuẩn + case gợi ý cho một khách — dùng ở tab Research và tab Dịch vụ. */
 export function useStandardScore(client: Client) {
-  const { criteria, cases } = useCatalog();
+  const { criteria, cases, team } = useCatalog();
   return useMemo(() => {
     const results = evaluateCriteria(criteria, client);
-    return { criteria, cases, results, suggestion: suggestCase(cases, results, client) };
-  }, [criteria, cases, client]);
+    return { team, criteria, cases, results, suggestion: suggestCase(cases, results, client) };
+  }, [team, criteria, cases, client]);
 }
 
 function CriterionInput({ client, c, r }: { client: Client; c: Criterion; r: CriterionResult }) {
@@ -132,8 +132,17 @@ function CheckLink({ client, code }: { client: Client; code: string }) {
 }
 
 export function StandardScoreCard({ client }: { client: Client }) {
-  const { criteria, cases, results, suggestion } = useStandardScore(client);
-  if (criteria.length === 0) return null;
+  const { team, criteria, cases, results, suggestion } = useStandardScore(client);
+  if (criteria.length === 0) {
+    return team === "x" ? (
+      <Card data-testid="standard-score">
+        <CardHeader>
+          <CardTitle>Chấm theo Bộ chuẩn · {SERVICE_TEAM_LABELS.x}</CardTitle>
+          <CardDescription>Chưa có tiêu chí Team X. Admin bấm “Đồng bộ lại” ở trang Quản trị để đọc tab X - Tiêu chí.</CardDescription>
+        </CardHeader>
+      </Card>
+    ) : null;
+  }
   const byCode = new Map(results.map((r) => [r.code, r]));
   const known = results.filter((r) => r.level !== "Không rõ").length;
   const missing = results.filter((r) => r.level === "Không rõ" && (r.scored !== false || r.code === "AREA"));
@@ -144,10 +153,10 @@ export function StandardScoreCard({ client }: { client: Client }) {
     <Card data-testid="standard-score">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          Chấm theo Bộ chuẩn <SourceBadge source="Thu thập" />
+          Chấm theo Bộ chuẩn · <span data-testid="score-team">{SERVICE_TEAM_LABELS[team]}</span> <SourceBadge source="Thu thập" />
         </CardTitle>
         <CardDescription>
-          Ngưỡng lấy từ tab Tiêu chí. Đã chấm được {known}/{results.length} tiêu chí; mục chưa tự đo được thì sales nhập.
+          Ngưỡng lấy từ tab {team === "x" ? "X - Tiêu chí" : "Tiêu chí"}; điểm tính riêng cho từng team. Đã chấm được {known}/{results.length} tiêu chí; mục chưa tự đo được thì sales nhập.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">

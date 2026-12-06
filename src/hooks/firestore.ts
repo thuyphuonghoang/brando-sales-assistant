@@ -8,7 +8,7 @@ import {
   type Query,
 } from "firebase/firestore";
 import { firebase } from "@/lib/firebase/client";
-import { isApproved, type AppUser, type CaseDef, type Criterion, type Industry, type PriceItem, type RuleRow, type StandardPackage, type StatItem } from "@/lib/types";
+import { isApproved, type AppUser, type CaseDef, type Criterion, type Industry, type PriceItem, type RuleRow, type ServiceTeam, type StandardPackage, type StatItem } from "@/lib/types";
 import { useAuth } from "@/components/auth-provider";
 
 /** Lắng nghe realtime một document. `path` null → không lắng nghe. */
@@ -44,12 +44,21 @@ export function useQuery<T>(make: (() => Query<DocumentData>) | null, key: strin
   return state;
 }
 
-export function useCatalog() {
+/** Team đang xem: team sales đã chọn (thiếu = Agency). */
+export function useServiceTeam(): ServiceTeam {
+  const { user } = useAuth();
+  return user?.serviceTeam ?? "agency";
+}
+
+/** Catalog realtime. Gói, case, tiêu chí lấy theo team của sales (Agency: catalog/packages, Team X: catalog/packagesX). */
+export function useCatalog(teamOverride?: ServiceTeam) {
+  const mine = useServiceTeam();
+  const team = teamOverride ?? mine;
   const prices = useDoc<{ items: PriceItem[] }>("catalog/prices");
   const rules = useDoc<{ items: RuleRow[] }>("catalog/rules");
   const industries = useDoc<{ items: Industry[] }>("catalog/industries");
   const stats = useDoc<{ items: StatItem[] }>("catalog/stats");
-  const packages = useDoc<{ items: StandardPackage[]; cases: CaseDef[]; criteria: Criterion[] }>("catalog/packages");
+  const packages = useDoc<{ items: StandardPackage[]; cases: CaseDef[]; criteria: Criterion[] }>(team === "x" ? "catalog/packagesX" : "catalog/packages");
   const meta = useDoc<{ syncedAt: number; errors: string[] }>("catalog/meta");
   return {
     prices: prices.data?.items ?? [],
@@ -59,6 +68,7 @@ export function useCatalog() {
     packages: packages.data?.items ?? [],
     cases: packages.data?.cases ?? [],
     criteria: packages.data?.criteria ?? [],
+    team,
     syncedAt: meta.data?.syncedAt ?? null,
     loading: prices.loading || industries.loading,
   };

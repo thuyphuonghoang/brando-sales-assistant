@@ -1,14 +1,14 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { HourglassIcon, LockIcon } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { useAuth } from "@/components/auth-provider";
 import { BrandLogo } from "@/components/brand-logo";
 import { useUsers } from "@/hooks/firestore";
-import { isApproved } from "@/lib/types";
+import { isApproved, SERVICE_TEAM_HINTS, SERVICE_TEAM_LABELS, SERVICE_TEAMS, type ServiceTeam } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "./collab-widgets";
 import { cn } from "@/lib/utils";
@@ -143,7 +143,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="ml-auto flex items-center gap-3">
             <div className="hidden text-right text-xs leading-tight sm:block">
               <div className="font-medium" data-testid="current-user">{user.displayName}</div>
-              <div className="text-white/60">{ROLE_LABEL[user.role]}</div>
+              <div className="text-white/60">
+                {ROLE_LABEL[user.role]}
+                {user.serviceTeam && <span data-testid="current-team"> · {SERVICE_TEAM_LABELS[user.serviceTeam]}</span>}
+              </div>
             </div>
             <UserAvatar name={user.displayName} photo={user.photoURL} className="size-9 ring-2 ring-white/20" />
             <Button variant="ghost" size="sm" className="text-white/80 hover:bg-white/10 hover:text-white" onClick={signOut}>
@@ -152,10 +155,51 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8">{children}</main>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8">{user.serviceTeam ? children : <ChooseTeam />}</main>
       <footer className="border-t py-4 text-center text-xs text-muted-foreground">
         BRANDO Sales Assistant · Công cụ nội bộ đội kinh doanh
       </footer>
+    </div>
+  );
+}
+
+/** Lần đầu vào app: sales chọn team để app hiện đúng tiêu chí, case và gói. Đổi sau đó do admin làm ở /admin. */
+function ChooseTeam() {
+  const [busy, setBusy] = useState<ServiceTeam | null>(null);
+  const choose = async (t: ServiceTeam) => {
+    setBusy(t);
+    try {
+      await api("/api/me/service-team", "POST", { serviceTeam: t });
+      toast.success(`Đã chọn ${SERVICE_TEAM_LABELS[t]}`);
+    } catch (e) {
+      toast.error((e as Error).message);
+      setBusy(null);
+    }
+  };
+  return (
+    <div className="mx-auto max-w-2xl space-y-6 py-8 text-center" data-testid="choose-team">
+      <div className="space-y-2">
+        <h1 className="text-2xl font-semibold">Bạn thuộc team nào?</h1>
+        <p className="text-sm text-muted-foreground">
+          App sẽ hiện tiêu chí chấm điểm, case và gói báo giá của team bạn chọn. Muốn đổi team sau này thì nhờ admin đổi ở trang Quản trị.
+        </p>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {SERVICE_TEAMS.map((t) => (
+          <button
+            key={t}
+            type="button"
+            disabled={!!busy}
+            onClick={() => choose(t)}
+            className="space-y-2 rounded-2xl border bg-card p-6 text-left shadow-sm transition hover:border-primary hover:shadow-md disabled:opacity-60"
+            data-testid={`choose-team-${t}`}
+          >
+            <div className="text-lg font-semibold text-primary">{SERVICE_TEAM_LABELS[t]}</div>
+            <p className="text-sm text-muted-foreground">{SERVICE_TEAM_HINTS[t]}</p>
+            {busy === t && <p className="text-xs">Đang lưu…</p>}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

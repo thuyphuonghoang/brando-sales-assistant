@@ -7,6 +7,7 @@ import { HttpError, loadClientFor, requireUser } from "@/server/auth";
 import { adminDb } from "@/server/firebase-admin";
 import { generateAssessment } from "@/server/google/gemini";
 import { loadCatalog } from "@/server/google/sheets";
+import { defaultIndustries } from "@/lib/sheets-parse";
 import { handle } from "@/server/http";
 import { logActivity } from "@/server/mail";
 
@@ -19,8 +20,11 @@ export const POST = handle(async (_req: Request, ctx: RouteContext<"/api/clients
   const user = await requireUser();
   const { id } = await ctx.params;
   const client = await loadClientFor(user, id);
-  const catalog = await loadCatalog();
-  const industry = catalog.industries.find((i) => i.name === client.industry);
+  // Nhận định theo team của sales: Team X chấm theo tab "X - Tiêu chí" (SEO, báo, entity).
+  const team = user.serviceTeam ?? "agency";
+  const catalog = await loadCatalog(team);
+  const found = catalog.industries.find((i) => i.name === client.industry);
+  const industry = found && team === "x" && catalog.criteria.length ? { ...found, checklist: defaultIndustries(catalog.criteria)[0].checklist } : found;
   if (!industry) throw new HttpError(400, `Chưa có checklist cho ngành "${client.industry}". Admin cần đồng bộ lại Sheets.`);
   const stats = catalog.stats.filter((s) => s.industry === "*" || s.industry === client.industry);
   const problemCodes = problemCodesFor(catalog.rules, catalog.criteria, client.industry);
