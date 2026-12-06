@@ -181,3 +181,26 @@ describe("Câu gợi ý cho sales", async () => {
     expect(missingBusinessQuestions({ business: { goals: "Tăng khách", budget: 10_000_000 } }).map((q) => q.field)).toEqual(["decisionMaker", "timeline"]);
   });
 });
+
+describe("Điều kiện case ghi thẳng mức, gợi ý mức cạnh tranh", () => {
+  const crit2 = parseCriteria([
+    ["Mã", "Kênh", "Chỉ số", "Cách lấy dữ liệu tự động", "Yếu", "Trung bình", "Mạnh", "Ghi chú"],
+    ["FB-STATUS", "Facebook", "Tình trạng Fanpage", "", "Bỏ trống / mới tạo", "Chăm cơ bản", "Chăm đều", ""],
+    ["MAP-COMPETE", "Google Maps", "Mức cạnh tranh", "", "", "", "", "Phân loại: cạnh tranh cao, cạnh tranh trung bình, cạnh tranh thấp"],
+  ]);
+  it("FB-STATUS = Trung bình chỉ khớp đúng mức", () => {
+    const c = client({ business: { criteria: { "FB-STATUS": "Trung bình" } } });
+    const r = evaluateCriteria(crit2, c);
+    const cases = [
+      { code: "A4", name: "", signals: "FB-STATUS = Yếu (bỏ trống / mới tạo)", group: "", goal: "" },
+      { code: "A5", name: "", signals: "FB-STATUS = Trung bình", group: "", goal: "" },
+    ];
+    const s = suggestCase(cases, r, c);
+    expect(s.candidates.find((x) => x.code === "A5")!.matched).toHaveLength(1);
+    expect(s.candidates.find((x) => x.code === "A4")!.failed).toHaveLength(1);
+  });
+  it("gợi ý mức cạnh tranh theo đối thủ", () => {
+    const c = client({ competitors: [600, 800, 900].map((n, i) => ({ placeId: `c${i}`, name: "x", reviewCount: n })) });
+    expect(evaluateCriteria(crit2, c).find((x) => x.code === "MAP-COMPETE")!.category).toBe("cạnh tranh cao");
+  });
+});

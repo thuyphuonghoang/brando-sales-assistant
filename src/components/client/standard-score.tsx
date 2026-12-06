@@ -113,8 +113,9 @@ export function checkLink(client: Client, code: string): { href: string; label: 
     const url = client.otaHints?.tripadvisor?.url;
     return { href: url || `https://www.tripadvisor.com.vn/Search?q=${q}`, label: url ? "Mở trang Tripadvisor" : "Tìm trên Tripadvisor" };
   }
-  if (code === "FB-FREQ" || code === "FB-CARE") return client.inputs.fanpage ? { href: client.inputs.fanpage, label: "Mở Fanpage" } : null;
-  if (code === "IG-FREQ") return client.inputs.instagram ? { href: client.inputs.instagram, label: "Mở Instagram" } : null;
+  if (code === "FB-FREQ" || code === "FB-STATUS") return client.inputs.fanpage ? { href: client.inputs.fanpage, label: "Mở Fanpage" } : null;
+  if (code === "FB-CONTENT") return client.inputs.fanpage ? { href: client.inputs.fanpage, label: "Mở Fanpage" } : null;
+  if (code === "IG-FREQ" || code === "IG-CONTENT") return client.inputs.instagram ? { href: client.inputs.instagram, label: "Mở Instagram" } : null;
   if (code === "MAP-MENU" && client.mapsExtra?.menuLink) return { href: client.mapsExtra.menuLink, label: "Mở menu trên Maps" };
   if (code.startsWith("MAP-") && client.inputs.mapsUrl) return { href: client.inputs.mapsUrl, label: "Mở Google Maps" };
   return null;

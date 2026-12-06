@@ -288,6 +288,12 @@ export interface CaseDef {
   signals: string; // điều kiện nhận diện (theo tab Tiêu chí)
   group: string; // nhóm dịch vụ: Nhận biết / Chuyển đổi…
   goal: string; // mục tiêu tư vấn
+  /** Khung tư vấn (tab Case): Hiện trạng → Vấn đề → Vì sao chọn giải pháp → Kết quả → Hiệu quả dài hạn. Trống nếu sheet chưa có. */
+  situation?: string;
+  problem?: string;
+  why?: string;
+  result?: string;
+  longTerm?: string;
 }
 
 /** Gói chuẩn theo case × mức (tab Gói của Bộ chuẩn), vd. A1-T = case A1, mức Tiết kiệm. */
