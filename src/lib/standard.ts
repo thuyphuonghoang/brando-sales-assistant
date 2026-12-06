@@ -202,6 +202,14 @@ function mapsValue(c: Criterion, client: Client): Auto | null {
       const has = Object.entries(a.groups).map(([g, n]) => `${g} ${n}`).join(", ");
       return { level: miss.length ? "Yếu" : "Mạnh", value: miss.length ? `Thiếu ảnh: ${miss.join(", ")}` : "Đủ 4 nhóm ảnh", evidence: `Gemini xem ${a.checked} ảnh Maps (${has || "không ảnh nào thuộc 4 nhóm"})` };
     }
+    case "MAP-COMPETE": {
+      // Gợi ý mức cạnh tranh từ số review trung vị của đối thủ gần: ≥ 500 cao, 100–499 trung bình, < 100 thấp.
+      const m = competitorMedian(client);
+      if (!m) return null;
+      const key = m.median >= 500 ? "cao" : m.median >= 100 ? "trung-binh" : "thap";
+      const cat = categoryOptions(c).find((o) => slugify(o).endsWith(key));
+      return cat ? { category: cat, value: `Gợi ý: ${cat}`, evidence: `${m.n} đối thủ gần có trung vị ${m.median} review — sales chọn để xác nhận` } : null;
+    }
     case "AREA": {
       const opts = categoryOptions(c);
       const g = suggestArea(p?.address, foreignShare(client));
@@ -346,7 +354,11 @@ export function checkCondition(cond: Condition, client: Client, results: Map<str
         return a.includes(b) || b.includes(a);
       }
       if (!res || res.level === "Không rõ") return null;
-      return NEGATIVE.test(slugify(cond.expected)) ? res.level !== "Mạnh" : res.level === "Mạnh";
+      // Điều kiện ghi thẳng mức ("FB-STATUS = Yếu", "MAP-POST = Trung bình (rải rác)") → so đúng mức.
+      const exp = slugify(cond.expected);
+      const want = LEVELS.find((l) => exp === slugify(l) || exp.startsWith(slugify(l) + "-"));
+      if (want) return res.level === want;
+      return NEGATIVE.test(exp) ? res.level !== "Mạnh" : res.level === "Mạnh";
     }
   }
 }

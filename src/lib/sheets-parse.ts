@@ -143,6 +143,11 @@ export function parseCases(rows: Row[]): CaseDef[] {
       signals: cell(r, t.col("dieu-kien-nhan-dien")),
       group: cell(r, t.col("nhom-dich-vu")),
       goal: cell(r, t.col("muc-tieu-tu-van")),
+      situation: cell(r, t.col("hien-trang")),
+      problem: cell(r, t.col("van-de")),
+      why: cell(r, t.col("vi-sao-chon-giai-phap")),
+      result: cell(r, t.col("ket-qua-ky-vong")),
+      longTerm: cell(r, t.col("hieu-qua-dai-han")),
     }))
     .filter((c) => c.code);
 }
