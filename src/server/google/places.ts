@@ -37,7 +37,7 @@ interface RawPlace {
   editorialSummary?: { text: string };
   nationalPhoneNumber?: string;
   websiteUri?: string;
-  photos?: unknown[];
+  photos?: { name?: string }[];
   userRatingCount?: number;
   rating?: number;
   reviews?: { rating?: number; text?: { text: string }; authorAttribution?: { displayName?: string }; relativePublishTimeDescription?: string }[];
@@ -67,6 +67,7 @@ function toPlaceInfo(p: RawPlace): PlaceInfo {
     website: p.websiteUri,
     // Places API trả tối đa 10 ảnh → photoCount = 10 nghĩa là "từ 10 ảnh trở lên".
     photoCount: p.photos?.length ?? 0,
+    photoRefs: (p.photos ?? []).map((x) => x.name).filter((n): n is string => !!n).slice(0, 6),
     reviewCount: p.userRatingCount ?? 0,
     rating: p.rating,
     recentReviews: (p.reviews ?? []).slice(0, 5).map((r) => ({

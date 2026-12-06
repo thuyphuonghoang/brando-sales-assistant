@@ -3,7 +3,9 @@ import { adminDb } from "@/server/firebase-admin";
 import { ConfigError } from "@/server/google";
 import { findOnMapsViaGemini } from "@/server/google/maps-gemini";
 import { findBusiness, findCompetitors } from "@/server/google/places";
-import { findOnMapsViaSerper, serperKey } from "@/server/google/serper";
+import { fetchMapsExtra } from "@/server/google/outscraper";
+import { auditPhotos } from "@/server/google/photos";
+import { findOnMapsViaSerper, findOtaHints, serperKey } from "@/server/google/serper";
 import { researchOnGoogle } from "@/server/google/web-search";
 import { handle } from "@/server/http";
 import { logActivity } from "@/server/mail";
@@ -36,15 +38,33 @@ export const POST = handle(async (_req: Request, ctx: RouteContext<"/api/clients
       }
     }
   })();
+  // Sau khi có địa điểm: Outscraper (xác minh, phân bố sao, bài viết, phản hồi review), phân loại ảnh, gợi ý Trip/OTA.
+  const extras = maps.then(async ({ place }) => {
+    const city = place?.address?.split(",").map((x) => x.trim()).filter(Boolean).at(-2);
+    const [mapsExtra, photoAudit, otaHints] = await Promise.all([
+      place ? fetchMapsExtra(place) : Promise.resolve(null),
+      auditPhotos(place),
+      findOtaHints(client, city),
+    ]);
+    return { mapsExtra, photoAudit, otaHints };
+  });
   const site = client.inputs.website ? auditWebsite(client.inputs.website) : Promise.resolve(null);
-  const [{ place, competitors, mapsError }, website, webResearch] = await Promise.all([maps, site, researchOnGoogle(client)]);
+  const [{ place, competitors, mapsError }, website, webResearch, { mapsExtra, photoAudit, otaHints }] = await Promise.all([maps, site, researchOnGoogle(client), extras]);
 
   const update: Record<string, unknown> = { website, mapsError, researchedAt: Date.now(), updatedAt: Date.now() };
   // Chưa có khoá Places thì giữ dữ liệu Maps cũ (nếu có), không ghi đè bằng rỗng.
   if (!mapsError) Object.assign(update, { place: place ?? null, competitors });
+  // Dịch vụ phụ không chạy (thiếu khoá) → giữ kết quả cũ; chạy mà lỗi thì chỉ ghi khi chưa có gì.
+  for (const [k, v, old] of [
+    ["mapsExtra", mapsExtra, client.mapsExtra],
+    ["photoAudit", photoAudit, client.photoAudit],
+    ["otaHints", otaHints, client.otaHints],
+  ] as const) {
+    if (v && (!v.error || !old || old.error)) update[k] = v;
+  }
   // Tra Google lỗi (hết lượt, thiếu khoá) thì giữ kết quả cũ nếu có, chỉ ghi lỗi khi chưa có gì.
   if (!webResearch.error || !client.webResearch?.summary) update.webResearch = webResearch;
   await adminDb().collection("clients").doc(id).update(update);
   await logActivity(id, user.uid, user.displayName, website ? "Thu thập dữ liệu Google Maps, đối thủ, website và tra Google" : "Thu thập dữ liệu Google Maps, đối thủ và tra Google");
-  return { found: !!place, competitors: competitors.length, website: !!website, mapsError, webSearch: !webResearch.error, webSearchError: webResearch.error ?? null };
+  return { mapsExtra: mapsExtra ? (mapsExtra.error ?? "ok") : null, found: !!place, competitors: competitors.length, website: !!website, mapsError, webSearch: !webResearch.error, webSearchError: webResearch.error ?? null };
 });
