@@ -83,6 +83,7 @@ export default function AdminPage() {
                     <div className="truncate text-sm text-muted-foreground">
                       {u.email}
                       {u.createdAt ? ` · đăng nhập lần đầu ${new Date(u.createdAt).toLocaleString("vi-VN")}` : ""}
+                      {` · ${u.serviceTeam ? SERVICE_TEAM_LABELS[u.serviceTeam] : "chưa chọn team"}`}
                     </div>
                   </div>
                   <div className="flex gap-2">

@@ -51,6 +51,9 @@ test("2. Email bất kỳ đăng nhập được nhưng phải chờ admin duy�
   await submitLogin(page, email, "Người Lạ");
   await expect(page.getByTestId("pending-approval")).toBeVisible();
   await expect(page.getByTestId("current-user")).toHaveCount(0);
+  // Tài khoản mới chọn team ngay trên màn chờ duyệt.
+  await page.getByTestId("choose-team-x").click();
+  await expect(page.getByTestId("pending-team")).toContainText("Team X");
 
   // Server: session hợp lệ nhưng API nghiệp vụ bị chặn khi chưa duyệt
   const blocked = await page.request.post("/api/clients", {
@@ -82,6 +85,7 @@ test("2. Email bất kỳ đăng nhập được nhưng phải chờ admin duy�
   const admin = await newUserPage(browser, "admin@brando.vn", "Quản Trị");
   await admin.goto("/admin");
   const row = admin.getByTestId("pending-user").filter({ hasText: email });
+  await expect(row).toContainText("Team X");
   await row.getByRole("button", { name: "Duyệt" }).click();
   await expect(row).toHaveCount(0);
   await expect(page.getByTestId("current-user")).toHaveText("Người Lạ", { timeout: 20_000 });
