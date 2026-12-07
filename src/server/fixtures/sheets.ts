@@ -108,6 +108,8 @@ export const xCriteriaRows = [
   ["SEO-TRAFFIC", "SEO", "Traffic tự nhiên / tháng", "Sales tra Ahrefs / Semrush", "< 1.000", "1.000 - 10.000", "> 10.000", "", "", "", "", "Sales"],
   ["ENTITY", "Entity", "Social entity đồng bộ NAP", "Sales kiểm tra", "Dưới 100", "", "Trên 100", "", "", "", "", "Sales"],
   ["MAP-REV", "Google Maps", "Số review", "Google Places API", "< 100", "100 - 500", "> 500", "Dùng chung với Agency", "", "Không", "", "Tự động"],
+  ["WEB-POSTS", "Website", "Số bài viết trên website", "Đếm URL bài viết trong sitemap.xml", "< 100", "", "> 100", "", "", "", "", "Tự động"],
+  ["PRESS-BIG", "Báo chí", "Số bài trên báo lớn (trung ương)", "Google News qua Serper", "0", "1 - 3", "> 3", "", "", "", "", "Gợi ý"],
 ];
 
 export const xCaseRows = [

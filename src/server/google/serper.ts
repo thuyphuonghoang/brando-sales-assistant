@@ -12,6 +12,8 @@ import {
   type SerperReview,
 } from "@/lib/serper";
 import { hintFor, type OrganicLike } from "@/lib/ota-hints";
+import { classifyPress, competitorPress, socialProfiles, type BrandSignals, type NewsItem, type OrganicItem } from "@/lib/brand-signals";
+import { googleMode } from "./index";
 import type { Client, OtaHints, PlaceInfo, WebResearch } from "@/lib/types";
 import { generateWithFallback } from "./genai";
 import { expandMapsUrl } from "./places";
@@ -122,4 +124,52 @@ export async function findOtaHints(client: Pick<Client, "name">, city?: string):
   } catch (e) {
     return { checkedAt, error: (e as Error).message };
   }
+}
+
+/**
+ * Team X: tìm tên thương hiệu trên Google News (báo lớn / báo tỉnh), trên Google (hồ sơ mạng xã hội) và báo 6 tháng gần
+ * đây của tối đa 3 đối thủ gần. Tốn 2–3 lượt Serper mỗi lần Thu thập. Không có khoá Serper → null (sales nhập tay).
+ */
+export async function findBrandSignals(name: string, competitors: string[]): Promise<BrandSignals | null> {
+  const checkedAt = Date.now();
+  if (googleMode() === "mock") return mockBrandSignals(name, competitors, checkedAt);
+  if (!serperKey()) return null;
+  const rivals = competitors.filter(Boolean).slice(0, 3);
+  try {
+    const [news, organic, rivalNews] = await Promise.all([
+      call<{ news?: NewsItem[] }>("news", { q: `"${name}"`, num: 20 }).then((r) => r.news ?? []),
+      call<{ organic?: OrganicItem[] }>("search", { q: `"${name}"`, num: 20 }).then((r) => r.organic ?? []),
+      rivals.length
+        ? call<{ news?: NewsItem[] }>("news", { q: rivals.map((c) => `"${c}"`).join(" OR "), num: 20, tbs: "qdr:m6" }).then((r) => r.news ?? [])
+        : Promise.resolve(null),
+    ]);
+    const { big, local } = classifyPress(news, name);
+    return {
+      query: name,
+      pressBig: big,
+      pressLocal: local,
+      socialProfiles: socialProfiles(organic, name),
+      competitorPress: rivalNews ? competitorPress(rivalNews, rivals) : null,
+      checkedAt,
+    };
+  } catch (e) {
+    return { query: name, pressBig: [], pressLocal: [], socialProfiles: [], competitorPress: null, checkedAt, error: (e as Error).message };
+  }
+}
+
+function mockBrandSignals(name: string, competitors: string[], checkedAt: number): BrandSignals {
+  return {
+    query: name,
+    pressBig: [{ title: `${name} ra mắt cơ sở mới`, url: "https://vnexpress.net/mau-1", source: "VnExpress", date: "2 tháng trước" }],
+    pressLocal: [
+      { title: `${name} được khách địa phương yêu thích`, url: "https://baoquangninh.vn/mau-1", source: "Báo Quảng Ninh" },
+      { title: `Ghé ${name}`, url: "https://baothainguyen.vn/mau-2", source: "Báo Thái Nguyên" },
+    ],
+    socialProfiles: [
+      { site: "Facebook", url: "https://facebook.com/mau" },
+      { site: "TikTok", url: "https://tiktok.com/@mau" },
+    ],
+    competitorPress: competitors.length ? [{ title: `${competitors[0]} khai trương`, url: "https://dantri.com.vn/mau-dt", source: "Dân trí", competitor: competitors[0] }] : null,
+    checkedAt,
+  };
 }
