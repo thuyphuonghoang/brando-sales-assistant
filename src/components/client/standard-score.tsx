@@ -148,6 +148,43 @@ export function StandardScoreCard({ client }: { client: Client }) {
   const missing = results.filter((r) => r.level === "Không rõ" && (r.scored !== false || r.code === "AREA"));
   const howBy = new Map(criteria.map((c) => [c.code, c.how]));
   const biz = missingBusinessQuestions(client);
+  // Mục app đã tự đo (và sales chưa sửa) gom vào phần thu gọn, để sales chỉ thấy những ô thật sự phải nhập.
+  const isAuto = (c: Criterion) => {
+    const r = byCode.get(c.code)!;
+    if (r.source !== "Thu thập" || r.hint) return false;
+    // Gợi ý phân loại cần sales chọn để xác nhận (khu vực, ngành local…) vẫn để ở phần cần nhập.
+    if (r.category) return !/xác nhận/.test(r.evidence);
+    return r.level !== "Không rõ";
+  };
+  const needRows = criteria.filter((c) => !isAuto(c));
+  const autoRows = criteria.filter(isAuto);
+  const row = (c: Criterion) => {
+    const r = byCode.get(c.code)!;
+    return (
+      <div key={c.code} className="grid gap-2 py-2 text-sm sm:grid-cols-[1fr_auto_12rem] sm:items-center" data-testid={`criterion-${c.code}`}>
+        <div className="min-w-0">
+          <div>
+            <span className="font-medium">{c.label}</span> <code className="text-xs text-muted-foreground">{c.code}</code>
+          </div>
+          <div className="text-xs text-muted-foreground">
+            {r.value ? `${r.value} · ` : ""}
+            {r.evidence}
+            {r.scored === false && " · không tính điểm"}
+          </div>
+          {r.hint && (
+            <div className="text-xs text-primary" data-testid={`hint-${c.code}`}>
+              Gợi ý: {r.hint}
+            </div>
+          )}
+          <CheckLink client={client} code={c.code} />
+        </div>
+        <Badge variant={LEVEL_VARIANT[r.level]} data-testid={`level-${c.code}`}>
+          {r.level}
+        </Badge>
+        <CriterionInput client={client} c={c} r={r} />
+      </div>
+    );
+  };
 
   return (
     <Card data-testid="standard-score">
@@ -193,35 +230,20 @@ export function StandardScoreCard({ client }: { client: Client }) {
             )}
           </div>
         )}
-        <div className="divide-y">
-          {criteria.map((c) => {
-            const r = byCode.get(c.code)!;
-            return (
-              <div key={c.code} className="grid gap-2 py-2 text-sm sm:grid-cols-[1fr_auto_12rem] sm:items-center" data-testid={`criterion-${c.code}`}>
-                <div className="min-w-0">
-                  <div>
-                    <span className="font-medium">{c.label}</span> <code className="text-xs text-muted-foreground">{c.code}</code>
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    {r.value ? `${r.value} · ` : ""}
-                    {r.evidence}
-                    {r.scored === false && " · không tính điểm"}
-                  </div>
-                  {r.hint && (
-                    <div className="text-xs text-primary" data-testid={`hint-${c.code}`}>
-                      Gợi ý: {r.hint}
-                    </div>
-                  )}
-                  <CheckLink client={client} code={c.code} />
-                </div>
-                <Badge variant={LEVEL_VARIANT[r.level]} data-testid={`level-${c.code}`}>
-                  {r.level}
-                </Badge>
-                <CriterionInput client={client} c={c} r={r} />
-              </div>
-            );
-          })}
-        </div>
+        {needRows.length > 0 && (
+          <div data-testid="criteria-need">
+            <div className="text-sm font-medium">Sales cần nhập ({needRows.length})</div>
+            <div className="divide-y">{needRows.map(row)}</div>
+          </div>
+        )}
+        {autoRows.length > 0 && (
+          <details className="rounded-lg border px-3" data-testid="criteria-auto">
+            <summary className="cursor-pointer py-2 text-sm font-medium">
+              App đã tự đo {autoRows.length} chỉ số, không cần nhập (bấm để xem hoặc sửa)
+            </summary>
+            <div className="divide-y">{autoRows.map(row)}</div>
+          </details>
+        )}
       </CardContent>
     </Card>
   );
