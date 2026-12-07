@@ -308,8 +308,15 @@ test("9. Sales chọn Team X sau đăng nhập → thấy tiêu chí, case, gói
   expect((await db.collection("users").doc(await uidOf(email)).get()).get("serviceTeam")).toBe("x");
 
   const id = await createClient(page, unique("Website SEO Mẫu"));
+  await db.collection("clients").doc(id).update({ "inputs.website": "websitemau.vn" });
   await page.goto(`/clients/${id}`);
   await expect(page.getByTestId("score-team")).toHaveText("Team X");
+  // Thu thập (mock): khám website sâu + tìm báo qua Google News → tự chấm, sales không phải nhập.
+  await page.getByTestId("run-research").click();
+  await expect(page.getByTestId("level-WEB-POSTS")).toHaveText("Yếu", { timeout: 20_000 });
+  await expect(page.getByTestId("criterion-WEB-POSTS")).toContainText("37 bài");
+  await expect(page.getByTestId("level-PRESS-BIG")).toHaveText("Trung bình");
+  await expect(page.getByTestId("level-ENTITY")).toHaveText("Yếu");
   await expect(page.getByTestId("criterion-SEO-DR")).toBeVisible();
   await expect(page.getByTestId("criterion-AREA")).toHaveCount(0); // tiêu chí Agency không hiện
   // Sales nhập DR, traffic, entity tay → nhận diện case X1.

@@ -5,6 +5,21 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { pagespeedErrorMessage, parsePagespeed, type SpeedResult, type SpeedStrategy } from "@/lib/pagespeed";
 import { analyzeHtml } from "@/lib/website";
+import {
+  countCtas,
+  countHeadings,
+  countPosts,
+  dofollowOutCount,
+  hasBlogSection,
+  hasDmca,
+  headingOk,
+  imageUrls,
+  isNonPostSitemap,
+  isPostUrl,
+  parseSitemap,
+  stickyHint,
+  type SiteSeo,
+} from "@/lib/site-seo";
 import type { WebsiteAudit } from "@/lib/types";
 import { googleMode } from "./google";
 
@@ -62,14 +77,14 @@ async function readCapped(res: Response): Promise<string> {
   return new TextDecoder("utf-8").decode(Buffer.concat(chunks));
 }
 
-async function fetchPage(start: URL): Promise<{ finalUrl: URL; status: number; html: string }> {
+async function fetchPage(start: URL, timeoutMs = TIMEOUT_MS): Promise<{ finalUrl: URL; status: number; html: string }> {
   let url = start;
   for (let i = 0; i <= MAX_REDIRECTS; i++) {
     await assertPublic(url);
     const res = await fetch(url, {
       redirect: "manual",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; BrandoSalesAssistant/1.0)", Accept: "text/html,*/*;q=0.5" },
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; BrandoSalesAssistant/1.0)", Accept: "text/html,application/xml,*/*;q=0.5" },
     });
     const loc = res.headers.get("location");
     if (res.status >= 300 && res.status < 400 && loc) {
@@ -78,7 +93,7 @@ async function fetchPage(start: URL): Promise<{ finalUrl: URL; status: number; h
       continue;
     }
     const type = res.headers.get("content-type") ?? "";
-    const html = type.includes("html") || type === "" ? await readCapped(res) : "";
+    const html = /html|xml|text\/plain/.test(type) || type === "" ? await readCapped(res) : "";
     return { finalUrl: url, status: res.status, html };
   }
   throw new Error("Quá nhiều chuyển hướng");
@@ -112,6 +127,7 @@ export async function auditWebsite(raw: string): Promise<WebsiteAudit> {
   try {
     const [page, mobile, desktop] = await Promise.all([fetchPage(u), measureSpeed(u.toString(), "mobile"), measureSpeed(u.toString(), "desktop")]);
     const ok = page.status >= 200 && page.status < 400;
+    const seo = ok ? await deepSeo(page.finalUrl, page.html).catch((e) => (console.error("[site-seo]", (e as Error).message), null)) : null;
     return {
       url: u.toString(),
       finalUrl: page.finalUrl.toString(),
@@ -122,6 +138,7 @@ export async function auditWebsite(raw: string): Promise<WebsiteAudit> {
       speed: { mobile, desktop },
       checkedAt,
       ...(ok ? analyzeHtml(page.html) : empty),
+      seo,
       ...(ok ? {} : { error: `Website trả về mã ${page.status}` }),
     };
   } catch (e) {
@@ -136,6 +153,85 @@ export async function auditWebsite(raw: string): Promise<WebsiteAudit> {
       ...empty,
     };
   }
+}
+
+const DEEP_TIMEOUT = 8_000;
+const MAX_CHILD_SITEMAPS = 12;
+
+/** Tải một URL (sitemap, robots, trang con); lỗi hoặc mã ≥ 400 → "". */
+async function getText(url: string): Promise<string> {
+  try {
+    const r = await fetchPage(new URL(url), DEEP_TIMEOUT);
+    return r.status >= 200 && r.status < 400 ? r.html : "";
+  } catch {
+    return "";
+  }
+}
+
+/** Ảnh lỗi: mã ≥ 400 hoặc không tải được (sau khi chặn địa chỉ nội bộ). */
+async function imageBroken(url: string): Promise<boolean> {
+  try {
+    const u = new URL(url);
+    await assertPublic(u);
+    let res = await fetch(u, { method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(DEEP_TIMEOUT) });
+    // Một số máy chủ không nhận HEAD → thử GET.
+    if (res.status === 405 || res.status === 403) res = await fetch(u, { redirect: "follow", signal: AbortSignal.timeout(DEEP_TIMEOUT) });
+    await res.body?.cancel().catch(() => {});
+    return res.status >= 400;
+  } catch (e) {
+    return (e as Error).message !== "Địa chỉ nội bộ";
+  }
+}
+
+/** Khám sâu cho Team X: sitemap (đếm bài), heading trang chủ + 5 trang, CTA, ảnh lỗi, DMCA, link dofollow, menu cố định. */
+async function deepSeo(home: URL, html: string): Promise<SiteSeo> {
+  const origin = home.origin;
+  const robots = await getText(`${origin}/robots.txt`);
+  const declared = [...robots.matchAll(/^\s*sitemap:\s*(\S+)/gim)].map((m) => m[1]);
+  const roots = declared.length ? declared.slice(0, 3) : [`${origin}/sitemap.xml`, `${origin}/sitemap_index.xml`];
+
+  const bySitemap: { sitemap: string; pages: string[] }[] = [];
+  const children: string[] = [];
+  (await Promise.all(roots.map(getText))).forEach((xml, i) => {
+    const { pages, sitemaps } = parseSitemap(xml);
+    if (pages.length) bySitemap.push({ sitemap: roots[i], pages });
+    children.push(...sitemaps);
+  });
+  // Sitemap index: đọc các sitemap con (bỏ sitemap ảnh, sản phẩm, danh mục… để đỡ thời gian).
+  const wanted = [...new Set(children)].filter((c) => !isNonPostSitemap(c)).slice(0, MAX_CHILD_SITEMAPS);
+  const childXml = await Promise.all(wanted.map(getText));
+  childXml.forEach((xml, i) => {
+    const { pages } = parseSitemap(xml);
+    if (pages.length) bySitemap.push({ sitemap: wanted[i], pages });
+  });
+  const allPages = bySitemap.flatMap((b) => b.pages);
+  const { posts, total } = countPosts(bySitemap);
+
+  // Heading: trang chủ + tối đa 5 trang trong sitemap (ưu tiên 1 bài viết + các trang khác).
+  const sample = [...new Set([allPages.find(isPostUrl), ...allPages.filter((p) => !isPostUrl(p))].filter((p): p is string => !!p && p !== home.toString()))].slice(0, 5);
+  const pageHtml = await Promise.all(sample.map(getText));
+  const checked = [{ url: home.toString(), html }, ...sample.map((url, i) => ({ url, html: pageHtml[i] })).filter((p) => p.html)];
+  const headingIssues = checked
+    .map((p) => ({ url: p.url, ...countHeadings(p.html) }))
+    .filter((c) => !headingOk(c));
+
+  const imgs = imageUrls(html, home.toString());
+  const broken = await Promise.all(imgs.map(imageBroken));
+  const cta = countCtas(html);
+  return {
+    postCount: total ? posts : null,
+    sitemapUrls: total,
+    hasBlog: hasBlogSection(html, allPages),
+    pagesChecked: checked.length,
+    headingIssues,
+    ctaCount: cta.count,
+    ctaKinds: cta.kinds,
+    imagesChecked: imgs.length,
+    brokenImages: imgs.filter((_, i) => broken[i]),
+    dmca: hasDmca(html),
+    dofollowOut: dofollowOutCount(html, home.hostname),
+    sticky: stickyHint(html),
+  };
 }
 
 function mockAudit(url: string, checkedAt: number): WebsiteAudit {
@@ -156,6 +252,20 @@ function mockAudit(url: string, checkedAt: number): WebsiteAudit {
     wordCount: 420,
     mobileScore: 48,
     speed: { mobile: { score: 48, lcpMs: 5200 }, desktop: { score: 82, lcpMs: 1900 } },
+    seo: {
+      postCount: 37,
+      sitemapUrls: 52,
+      hasBlog: true,
+      pagesChecked: 6,
+      headingIssues: [{ url: `${url.replace(/\/$/, "")}/lien-he`, h1: 0, h2: 1 }],
+      ctaCount: 1,
+      ctaKinds: ["Gọi điện"],
+      imagesChecked: 12,
+      brokenImages: [`${url.replace(/\/$/, "")}/wp-content/uploads/anh-loi.jpg`],
+      dmca: false,
+      dofollowOut: 3,
+      sticky: true,
+    },
     checkedAt,
   };
 }

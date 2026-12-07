@@ -1,4 +1,6 @@
 import type { SpeedResult } from "./pagespeed";
+import type { SiteSeo } from "./site-seo";
+import type { BrandSignals } from "./brand-signals";
 // Mô hình dữ liệu Firestore. Xem thêm firestore.rules và CLAUDE.md.
 
 export type Role = "sales" | "lead" | "admin";
@@ -177,6 +179,8 @@ export interface WebsiteAudit {
   mobileScore: number | null;
   /** Kết quả PageSpeed chi tiết cho điện thoại và máy tính (bản thu thập cũ không có). */
   speed?: { mobile: SpeedResult; desktop: SpeedResult };
+  /** Khám sâu cho Team X: sitemap, heading, CTA, ảnh lỗi, DMCA, link ra ngoài, menu cố định. */
+  seo?: SiteSeo | null;
   checkedAt: number;
   error?: string;
 }
@@ -223,6 +227,8 @@ export interface Client {
   photoAudit?: PhotoAudit | null;
   /** Gợi ý Tripadvisor / Booking / Agoda đọc từ đoạn trích kết quả Google — sales xác nhận trước khi dùng. */
   otaHints?: OtaHints | null;
+  /** Team X: bài báo, hồ sơ mạng xã hội, báo của đối thủ tìm qua Google (Serper). */
+  brandSignals?: BrandSignals | null;
   researchedAt?: number | null;
   createdAt: number;
   updatedAt: number;
@@ -272,6 +278,8 @@ export interface CriterionResult {
   hint?: string;
   /** false = dòng chỉ để tham khảo, không vào điểm (cột "Tính điểm" = Không). */
   scored?: boolean;
+  /** Số app tự đo (dùng cho điều kiện case dạng số, vd. "PRESS-BIG 0 - 3"). */
+  num?: number;
 }
 
 export interface CaseMatch {

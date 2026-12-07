@@ -6,6 +6,7 @@ import { describeHint } from "./ota-hints";
 import { lowShare, pct, replyShare } from "./outscraper";
 import { defaultSpeedLevel, formatLcp } from "./pagespeed";
 import { missingGroups } from "./photo-audit";
+import { localNeed } from "./brand-signals";
 import { slugify } from "./sheets-parse";
 import type { CaseDef, CaseMatch, CaseSuggestion, Client, Criterion, CriterionLevel, CriterionResult } from "./types";
 
@@ -36,6 +37,7 @@ export function parseRanges(cellText: string): Range[] {
     else if ((m = seg.match(new RegExp(`^<\\s*${NUM}`)))) out.push({ min: -Infinity, max: parseNum(m[1]) - 1e-9 });
     else if ((m = seg.match(new RegExp(`^>\\s*${NUM}`)))) out.push({ min: parseNum(m[1]) + 1e-9, max: Infinity });
     else if ((m = seg.match(new RegExp(`^top\\s*${NUM}$`)))) out.push({ min: 0, max: parseNum(m[1]) });
+    else if ((m = seg.match(new RegExp(`^${NUM}$`)))) out.push({ min: parseNum(m[1]), max: parseNum(m[1]) });
   }
   return out.filter((r) => Number.isFinite(r.min) || Number.isFinite(r.max));
 }
@@ -116,6 +118,122 @@ function websiteValue(c: Criterion, client: Client): Auto | null {
       return yesNo(w.hasPhone, "số điện thoại / nút gọi");
     case "WEB-SCHEMA":
       return yesNo(w.hasSchema, "khai báo doanh nghiệp (schema)");
+    default:
+      return siteSeoValue(c, client);
+  }
+}
+
+/** Tiêu chí website của Team X, đọc từ phần khám sâu (sitemap, heading, CTA, ảnh, DMCA, link, menu). */
+function siteSeoValue(c: Criterion, client: Client): Auto | null {
+  const s = client.website?.seo;
+  if (!s) return null;
+  const ev = (what: string) => `Khám website: ${what}`;
+  switch (c.code) {
+    case "WEB-POSTS":
+      return s.postCount == null
+        ? null
+        : { num: s.postCount, value: `${s.postCount} bài`, evidence: ev(`đếm URL bài viết trong sitemap (${s.sitemapUrls} URL)`) };
+    case "WEB-BLOG":
+      return { level: s.hasBlog ? "Mạnh" : "Yếu", value: s.hasBlog ? "Có" : "Chưa có", evidence: ev("menu và sitemap có mục blog / tin tức") };
+    case "WEB-HEADING": {
+      const bad = s.headingIssues;
+      return {
+        level: bad.length ? "Yếu" : "Mạnh",
+        value: bad.length ? `${bad.length}/${s.pagesChecked} trang lỗi heading` : `${s.pagesChecked} trang đều có 1 H1 và có H2`,
+        evidence: bad.length ? ev(bad.slice(0, 3).map((b) => `${b.url} (${b.h1} H1, ${b.h2} H2)`).join("; ")) : ev("trang chủ và các trang trong sitemap"),
+      };
+    }
+    case "WEB-CTA":
+      return { num: s.ctaCount, value: `${s.ctaCount} nút${s.ctaKinds.length ? ` (${s.ctaKinds.join(", ")})` : ""}`, evidence: ev("nút gọi, Zalo, Messenger, form, đặt lịch trên trang chủ") };
+    case "WEB-IMG":
+      return {
+        level: s.brokenImages.length ? "Yếu" : "Mạnh",
+        value: s.brokenImages.length ? `${s.brokenImages.length}/${s.imagesChecked} ảnh lỗi` : `${s.imagesChecked} ảnh đều tải được`,
+        evidence: s.brokenImages.length ? ev(s.brokenImages.slice(0, 3).join(", ")) : ev("tải thử ảnh trên trang chủ"),
+      };
+    case "WEB-DMCA":
+      return { level: s.dmca ? "Mạnh" : "Yếu", value: s.dmca ? "Đã đăng ký" : "Chưa thấy huy hiệu DMCA", evidence: ev("tìm link dmca.com trên trang chủ") };
+    case "WEB-OUTLINK":
+      return { num: s.dofollowOut, value: `${s.dofollowOut} link dofollow ra ngoài`, evidence: ev("trang chủ") };
+    case "WEB-STICKY":
+      return { level: s.sticky ? "Mạnh" : "Yếu", value: s.sticky ? "Có vẻ cố định" : "Có vẻ không cố định", evidence: "Đoán từ mã trang — sales mở web cuộn thử, sai thì chọn lại" };
+    default:
+      return null;
+  }
+}
+
+/** Số của một tiêu chí: sales nhập, không có thì số app tự đo (nếu có). */
+function numberOf(code: string, client: Client, auto: (code: string) => number | undefined): number | null {
+  const typed = client.business?.criteria?.[code];
+  if (typed && Number.isFinite(parseNum(typed))) return parseNum(typed);
+  return auto(code) ?? null;
+}
+
+/** Team X: tiêu chí suy từ Google News / Google (Serper), Maps và các tiêu chí khác. */
+function brandValue(c: Criterion, client: Client): Auto | null {
+  const b = client.brandSignals;
+  const list = (hits: { title: string; source: string }[]) => hits.slice(0, 3).map((h) => `${h.source}: ${h.title}`).join(" · ");
+  const pressNum = (code: string) => (code === "PRESS-BIG" ? b?.pressBig.length : code === "PRESS-LOCAL" ? b?.pressLocal.length : undefined);
+  switch (c.code) {
+    case "PRESS-BIG":
+    case "PRESS-LOCAL": {
+      if (!b || b.error) return null;
+      const hits = c.code === "PRESS-BIG" ? b.pressBig : b.pressLocal;
+      return {
+        num: hits.length,
+        value: `${hits.length} bài${hits.length ? ` — ${list(hits)}` : ""}`,
+        evidence: `Google News tìm "${b.query}" (số tối thiểu, sales sửa nếu khách cho biết thêm)`,
+      };
+    }
+    case "PRESS-RECENT": {
+      if (!b || b.error) return null;
+      const all = [...b.pressBig, ...b.pressLocal];
+      if (!all.length) return null;
+      return { value: list(all), evidence: "Google News", hint: "Hỏi khách thời gian đăng và giá đã book, khi tư vấn chọn đầu báo khách chưa đăng" };
+    }
+    case "ENTITY": {
+      if (!b || b.error) return null;
+      const n = b.socialProfiles.length;
+      const sites = [...new Set(b.socialProfiles.map((p) => p.site))].join(", ");
+      return n < 5
+        ? { level: "Yếu", value: `${n} hồ sơ trong 20 kết quả Google${sites ? ` (${sites})` : ""}`, evidence: "Tìm đúng tên thương hiệu trên Google: rất ít hồ sơ mạng xã hội, gần như chắc dưới 100 entity" }
+        : { value: `${n} hồ sơ trong 20 kết quả Google (${sites})`, evidence: "Tìm đúng tên thương hiệu trên Google", hint: "Có thể đã làm entity — sales kiểm tra số entity thực tế rồi chọn mức" };
+    }
+    case "COMP-PRESS": {
+      if (!b || b.error || b.competitorPress == null) return null;
+      const opts = categoryOptions(c);
+      const has = b.competitorPress.length > 0;
+      const cat = opts.find((o) => slugify(o) === (has ? "co" : "khong"));
+      return cat
+        ? {
+            category: cat,
+            value: has ? `Gợi ý: Có — ${b.competitorPress.slice(0, 3).map((p) => `${p.competitor} (${p.source})`).join(", ")}` : "Gợi ý: Không",
+            evidence: "Google News 6 tháng gần đây, tìm tên 3 đối thủ gần trên Maps — sales chọn để xác nhận",
+          }
+        : null;
+    }
+    case "BUDGET-SIGN": {
+      const big = numberOf("PRESS-BIG", client, pressNum);
+      const local = numberOf("PRESS-LOCAL", client, pressNum);
+      if (big == null && local == null) return null;
+      const yes = (big ?? 0) > 3 || (local ?? 0) > 10;
+      const opts = categoryOptions(c);
+      const cat = opts.find((o) => slugify(o).startsWith(yes ? "co" : "chua"));
+      return cat ? { category: cat, value: `Gợi ý: ${cat}`, evidence: `Tính từ ${big ?? "?"} bài báo lớn, ${local ?? "?"} bài báo tỉnh / linkdo (có ngân sách khi trên 3 báo lớn hoặc trên 10 báo tỉnh)` } : null;
+    }
+    case "SEO-BL-RATIO": {
+      const bl = numberOf("SEO-BACKLINK", client, () => undefined);
+      const tr = numberOf("SEO-TRAFFIC", client, () => undefined);
+      if (bl == null || !tr) return null;
+      const r = Math.round((bl / tr) * 10) / 10;
+      return { num: r, value: `${r} backlink / 1 traffic`, evidence: `Tính từ ${bl} backlink và ${tr} traffic sales nhập` };
+    }
+    case "LOCAL-NEED": {
+      const l = localNeed(client.place);
+      const opts = categoryOptions(c);
+      const cat = l && opts.find((o) => slugify(o) === (l.need ? "co" : "khong"));
+      return cat ? { category: cat, value: `Gợi ý: ${cat}`, evidence: `Loại hình trên Google Maps: ${l!.kind} — sales chọn để xác nhận` } : null;
+    }
     default:
       return null;
   }
@@ -235,7 +353,7 @@ function hintFor(c: Criterion, client: Client): string | undefined {
 
 function autoValue(c: Criterion, client: Client): Auto | null {
   if (c.code.startsWith("WEB-")) return websiteValue(c, client);
-  return mapsValue(c, client);
+  return mapsValue(c, client) ?? brandValue(c, client);
 }
 
 /** Chấm toàn bộ tiêu chí cho một khách. Giá trị sales nhập ưu tiên hơn số đo tự động. */
@@ -271,7 +389,7 @@ export function evaluateCriteria(criteria: Criterion[], client: Client): Criteri
         else evidence += ` — giá trị chưa thuộc mức nào trong Bộ chuẩn`;
       }
       if (auto.hint && !base.hint) Object.assign(base, { hint: auto.hint });
-      return { ...base, level, value: auto.value, evidence, source: "Thu thập", ...(auto.category ? { category: auto.category } : {}) };
+      return { ...base, level, value: auto.value, evidence, source: "Thu thập", ...(auto.category ? { category: auto.category } : {}), ...(auto.num != null ? { num: auto.num } : {}) };
     }
     return { ...base, level: "Không rõ", evidence: c.how ? `Chưa có dữ liệu (cần: ${c.how})` : "Chưa có dữ liệu", source: "Chưa có dữ liệu" };
   });
@@ -341,7 +459,7 @@ export function checkCondition(cond: Condition, client: Client, results: Map<str
       return r == null ? null : inRanges(r, cond.ranges);
     }
     case "num": {
-      const v = numericFact(cond.code, client);
+      const v = numericFact(cond.code, client) ?? results.get(cond.code)?.num ?? null;
       return v == null ? null : inRanges(v, cond.ranges);
     }
     case "text": {
