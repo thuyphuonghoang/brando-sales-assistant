@@ -142,6 +142,11 @@ describe("Gợi ý Tripadvisor / OTA", () => {
   it("chỉ nhận kết quả đúng trang và đúng tên", () => {
     expect(titleMatches("QUÁN NGON BÙI VIỆN, Ho Chi Minh City - Tripadvisor", "Quán Ngon Bùi Viện")).toBe(true);
     expect(titleMatches("Nhà hàng khác - Tripadvisor", "Quán Ngon Bùi Viện")).toBe(false);
+    // Tripadvisor bỏ chữ "Nhà hàng"; khớp qua tên riêng hoặc đường dẫn.
+    expect(titleMatches("PHO THIN, Hanoi - Restaurant Reviews - Tripadvisor", "Nhà hàng Phở Thìn")).toBe(true);
+    expect(titleMatches("Restaurant Reviews - Tripadvisor", "Nhà hàng Phở Thìn", "https://www.tripadvisor.com/Restaurant_Review-g293924-d1-Reviews-Pho_Thin-Hanoi.html")).toBe(true);
+    expect(titleMatches("Phở Lý Quốc Sư - Tripadvisor", "Nhà hàng Phở Thìn")).toBe(false);
+    expect(hintFor("tripadvisor", [{ title: "PHO THIN, Hanoi - Tripadvisor", link: "https://www.tripadvisor.com/x" }], ["Phở Thìn", "Phở Thìn Lò Đúc"]).found).toBe(true);
     const h = hintFor("tripadvisor", [{ title: "Quán Ngon Bùi Viện - Tripadvisor", link: "https://www.tripadvisor.com.vn/Restaurant_Review-x", snippet: "#12 trên 345 · 80 đánh giá" }], "Quán Ngon Bùi Viện");
     expect(h).toMatchObject({ found: true, rank: 12, reviews: 80 });
     const r = evaluateCriteria(criteria, client({ otaHints: { tripadvisor: h, checkedAt: 0 } }));
