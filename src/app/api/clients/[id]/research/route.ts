@@ -46,7 +46,7 @@ export const POST = handle(async (_req: Request, ctx: RouteContext<"/api/clients
     const [mapsExtra, photoAudit, otaHints, brandSignals] = await Promise.all([
       place ? fetchMapsExtra(place) : Promise.resolve(null),
       auditPhotos(place),
-      findOtaHints(client, city),
+      findOtaHints(client, city, place?.name),
       teamX ? findBrandSignals(place?.name || client.name, competitors.map((c) => c.name)) : Promise.resolve(null),
     ]);
     return { mapsExtra, photoAudit, otaHints, brandSignals };

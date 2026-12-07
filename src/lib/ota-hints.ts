@@ -26,10 +26,17 @@ const host = (url: string) => {
   }
 };
 
-/** Tiêu đề kết quả có chứa phần lớn từ trong tên doanh nghiệp không (tránh lấy nhầm nơi khác). */
-export function titleMatches(title: string, name: string): boolean {
-  const t = `-${slugify(title)}-`;
-  const words = slugify(name).split("-").filter((w) => w.length >= 3);
+// Từ chỉ loại hình: Tripadvisor thường bỏ đi ("Nhà hàng Phở Thìn" → "PHO THIN, Hanoi"), nên không tính khi so tên.
+const GENERIC = new Set(
+  "nha hang quan an cafe coffee ca phe khach san hotel resort homestay spa salon restaurant bar the cua tiem co so chi nhanh cong ty tnhh".split(" "),
+);
+
+/** Tiêu đề (hoặc đường dẫn) kết quả có chứa phần lớn từ riêng trong tên doanh nghiệp không (tránh lấy nhầm nơi khác). */
+export function titleMatches(title: string, name: string, url = ""): boolean {
+  const t = `-${slugify(title)}-${slugify(decodeURIComponent(url).replace(/[_/]/g, " "))}-`;
+  const all = slugify(name).split("-").filter((w) => w.length >= 2);
+  const own = all.filter((w) => !GENERIC.has(w));
+  const words = (own.length ? own : all).filter((w) => w.length >= 3 || own.length <= 2);
   if (!words.length) return false;
   const hit = words.filter((w) => t.includes(`-${w}-`)).length;
   return hit / words.length >= 0.6;
@@ -51,8 +58,9 @@ export function parseOtaSnippet(text: string): Pick<OtaHint, "reviews" | "rank" 
 }
 
 /** Lấy gợi ý cho một trang (Tripadvisor/Booking/Agoda) từ danh sách kết quả tìm Google. */
-export function hintFor(site: OtaSite, results: OrganicLike[], name: string): OtaHint {
-  const r = results.find((x) => x.link && SITES[site].test(host(x.link)) && titleMatches(x.title ?? "", name));
+export function hintFor(site: OtaSite, results: OrganicLike[], name: string | string[]): OtaHint {
+  const names = (Array.isArray(name) ? name : [name]).filter(Boolean);
+  const r = results.find((x) => x.link && SITES[site].test(host(x.link)) && names.some((n) => titleMatches(x.title ?? "", n, x.link)));
   if (!r) return { found: false };
   const parsed = parseOtaSnippet(`${r.title ?? ""} ${r.snippet ?? ""}`);
   return {

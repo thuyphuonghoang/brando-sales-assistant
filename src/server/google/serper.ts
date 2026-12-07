@@ -106,19 +106,21 @@ export async function researchViaSerper(client: Client): Promise<WebResearch> {
  * Gợi ý Tripadvisor / Booking / Agoda qua 2 lượt tìm Google (Serper). Chỉ là gợi ý từ đoạn trích, sales xác nhận.
  * Không có khoá Serper → null (giữ như cũ).
  */
-export async function findOtaHints(client: Pick<Client, "name">, city?: string): Promise<OtaHints | null> {
+export async function findOtaHints(client: Pick<Client, "name">, city?: string, placeName?: string): Promise<OtaHints | null> {
   if (!serperKey()) return null;
   const checkedAt = Date.now();
-  const q = [client.name, city].filter(Boolean).join(" ");
+  // Tên trên Google Maps thường đúng với tên trên Tripadvisor hơn tên sales gõ; so khớp với cả hai.
+  const names = [...new Set([placeName, client.name].filter((n): n is string => !!n))];
+  const q = [names[0], city].filter(Boolean).join(" ");
   try {
     const [trip, ota] = await Promise.all([
       call<{ organic?: OrganicLike[] }>("search", { q: `${q} tripadvisor`, num: 10 }).then((r) => r.organic ?? []),
       call<{ organic?: OrganicLike[] }>("search", { q: `${q} booking.com OR agoda`, num: 10 }).then((r) => r.organic ?? []),
     ]);
     return {
-      tripadvisor: hintFor("tripadvisor", trip, client.name),
-      booking: hintFor("booking", ota, client.name),
-      agoda: hintFor("agoda", ota, client.name),
+      tripadvisor: hintFor("tripadvisor", trip, names),
+      booking: hintFor("booking", ota, names),
+      agoda: hintFor("agoda", ota, names),
       checkedAt,
     };
   } catch (e) {
