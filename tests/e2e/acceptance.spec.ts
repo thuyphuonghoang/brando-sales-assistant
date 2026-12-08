@@ -317,17 +317,15 @@ test("9. Sales chọn Team X sau đăng nhập → thấy tiêu chí, case, gói
   await expect(page.getByTestId("criterion-WEB-POSTS")).toContainText("37 bài");
   await expect(page.getByTestId("level-PRESS-BIG")).toHaveText("Trung bình");
   await expect(page.getByTestId("level-ENTITY")).toHaveText("Yếu");
-  await expect(page.getByTestId("criterion-SEO-DR")).toBeVisible();
+  // DR và traffic tự điền từ DataForSEO (mock: điểm 8/100, 500 traffic) → không phải tra Ahrefs.
+  await expect(page.getByTestId("level-SEO-DR")).toHaveText("Yếu");
+  await expect(page.getByTestId("level-SEO-TRAFFIC")).toHaveText("Yếu");
   // Mục app tự đo nằm trong phần thu gọn; phần "Sales cần nhập" chỉ còn ô phải điền.
   await expect(page.getByTestId("criteria-auto").getByTestId("criterion-WEB-POSTS")).toHaveCount(1);
-  await expect(page.getByTestId("criteria-need").getByTestId("criterion-SEO-DR")).toBeVisible();
+  await expect(page.getByTestId("criteria-auto").getByTestId("criterion-SEO-DR")).toHaveCount(1);
   await expect(page.getByTestId("criteria-need").getByTestId("criterion-WEB-POSTS")).toHaveCount(0);
   await expect(page.getByTestId("criterion-AREA")).toHaveCount(0); // tiêu chí Agency không hiện
-  // Sales nhập DR, traffic, entity tay → nhận diện case X1.
-  await page.getByLabel("Số liệu Domain Rating (Ahrefs)").fill("5");
-  await page.getByLabel("Số liệu Domain Rating (Ahrefs)").blur();
-  await page.getByLabel("Số liệu Traffic tự nhiên / tháng").fill("300");
-  await page.getByLabel("Số liệu Traffic tự nhiên / tháng").blur();
+  // Sales xác nhận entity → nhận diện case X1.
   await page.getByTestId("criteria-auto").locator("summary").click(); // sửa mục app đã tự đo
   await page.getByLabel("Mức Social entity đồng bộ NAP").selectOption("Yếu");
   await expect(page.getByTestId("case-suggestion")).toContainText("X1");
