@@ -1,6 +1,7 @@
 import type { SpeedResult } from "./pagespeed";
 import type { SiteSeo } from "./site-seo";
 import type { BrandSignals } from "./brand-signals";
+import type { SeoMetrics } from "./seo-metrics";
 // Mô hình dữ liệu Firestore. Xem thêm firestore.rules và CLAUDE.md.
 
 export type Role = "sales" | "lead" | "admin";
@@ -229,6 +230,8 @@ export interface Client {
   otaHints?: OtaHints | null;
   /** Team X: bài báo, hồ sơ mạng xã hội, báo của đối thủ tìm qua Google (Serper). */
   brandSignals?: BrandSignals | null;
+  /** Team X: DR / backlink / traffic tự nhiên của website khách (DataForSEO). */
+  seoMetrics?: SeoMetrics | null;
   researchedAt?: number | null;
   createdAt: number;
   updatedAt: number;
