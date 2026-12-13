@@ -64,7 +64,8 @@ export async function syncAsAdmin(browser: Browser) {
 
 export async function createClient(page: Page, name: string, industry = "F&B") {
   const res = await page.request.post("/api/clients", {
-    data: { name, industry, inputs: { mapsUrl: "https://maps.google.com/?q=test" } },
+    // Link Maps riêng cho mỗi hồ sơ: app chặn hồ sơ trùng tên hoặc trùng link Google Maps.
+    data: { name, industry, inputs: { mapsUrl: `https://maps.google.com/?q=${encodeURIComponent(name)}` } },
   });
   expect(res.ok(), await res.text()).toBeTruthy();
   return ((await res.json()) as { id: string }).id;

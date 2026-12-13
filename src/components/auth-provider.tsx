@@ -33,7 +33,8 @@ async function createSession(u: User) {
     await fbSignOut(firebase().auth);
     throw new LoginError("Email chưa được xác minh, vui lòng dùng tài khoản Google khác");
   }
-  const idToken = await u.getIdToken(true);
+  // Token vừa có từ cửa sổ đăng nhập Google còn mới: không ép làm mới (bớt một lượt gọi mạng).
+  const idToken = await u.getIdToken();
   const res = await fetch("/api/auth/session", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

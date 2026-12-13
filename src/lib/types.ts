@@ -188,6 +188,8 @@ export interface WebsiteAudit {
 export interface Client {
   id: string;
   name: string;
+  /** Tên đã chuẩn hoá (bỏ dấu, hoa thường) để phát hiện hồ sơ trùng. Hồ sơ cũ có thể chưa có. */
+  nameKey?: string;
   industry: string;
   inputs: ClientInputs;
   ownerId: string;

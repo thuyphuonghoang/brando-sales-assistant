@@ -1,6 +1,7 @@
 import "server-only";
 // Xác thực phía server bằng Firebase session cookie (tên "__session" — tên cookie duy nhất
 // Firebase App Hosting / Hosting chuyển tiếp tới backend).
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { appConfig } from "@/lib/config";
 import { isApproved, type AppUser, type Client, type Role } from "@/lib/types";
@@ -23,12 +24,15 @@ export class HttpError extends Error {
  * User của session hiện tại — kể cả tài khoản đang chờ duyệt (để hiện màn hình "Chờ duyệt").
  * Dùng requireUser() cho mọi thao tác nghiệp vụ: hàm đó từ chối tài khoản chưa duyệt.
  */
-export async function getSessionUser(): Promise<AppUser | null> {
+export const getSessionUser = cache(async function getSessionUser(): Promise<AppUser | null> {
   const jar = await cookies();
   const cookie = jar.get(SESSION_COOKIE)?.value;
   if (!cookie) return null;
   try {
-    const decoded = await adminAuth().verifySessionCookie(cookie, true);
+    // Không kiểm tra thu hồi token (checkRevoked) ở mỗi request: việc đó gọi thêm Firebase Auth qua mạng mỗi lần
+    // mở trang / gọi API và làm đăng nhập, chuyển trang chậm. Khoá tài khoản đã đi qua cờ users/{uid}.active
+    // (đọc ngay bên dưới), nên tài khoản bị khoá vẫn bị chặn ngay ở request tiếp theo.
+    const decoded = await adminAuth().verifySessionCookie(cookie, false);
     if (!decoded.email_verified || !decoded.email) return null;
     const snap = await adminDb().collection("users").doc(decoded.uid).get();
     if (!snap.exists) return null;
@@ -38,7 +42,7 @@ export async function getSessionUser(): Promise<AppUser | null> {
   } catch {
     return null;
   }
-}
+});
 
 export async function requireUser(roles?: Role[]): Promise<AppUser> {
   const user = await getSessionUser();
@@ -88,7 +92,8 @@ export async function upsertUserFromToken(decoded: {
   if (snap.exists) {
     const u = snap.data() as AppUser;
     const patch = { displayName: decoded.name || u.displayName, photoURL: decoded.picture ?? u.photoURL ?? null };
-    await ref.update(patch);
+    // Chỉ ghi khi tên / ảnh thật sự đổi: bớt một lượt ghi Firestore ở mỗi lần đăng nhập.
+    if (patch.displayName !== u.displayName || patch.photoURL !== (u.photoURL ?? null)) await ref.update(patch);
     return { ...u, ...patch };
   }
   const email = (decoded.email || "").toLowerCase();
@@ -109,9 +114,9 @@ export async function upsertUserFromToken(decoded: {
   return user;
 }
 
-/** Báo cho admin biết có tài khoản mới cần duyệt (qua collection "mail"). */
+/** Báo cho admin và trưởng nhóm biết có tài khoản mới cần duyệt (qua collection "mail"). */
 async function notifyAdminsOfSignup(user: AppUser) {
-  const snap = await adminDb().collection("users").where("role", "==", "admin").get();
+  const snap = await adminDb().collection("users").where("role", "in", ["admin", "lead"]).get();
   const to = snap.docs
     .map((d) => d.data() as AppUser)
     .filter((u) => u.active && isApproved(u))
