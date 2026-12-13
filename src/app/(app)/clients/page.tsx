@@ -212,6 +212,9 @@ function SyncIndustriesHint() {
   );
 }
 
+/** Giá trị của lựa chọn "Khác (tự nhập)" trong ô Ngành. */
+const OTHER = "__other__";
+
 const CHANNELS = [
   ["website", "Website"],
   ["mapsUrl", "Link Google Maps"],
@@ -234,21 +237,31 @@ function NewClientDialog({
   const [name, setName] = useState("");
   const [industry, setIndustry] = useState("");
   const [inputs, setInputs] = useState<Record<string, string>>({});
+  const [otherIndustry, setOtherIndustry] = useState("");
+  const [duplicate, setDuplicate] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const hasChannel = Object.values(inputs).some((v) => v.trim());
+  // Ngành chưa có trong danh sách (vd. công nghệ): sales chọn "Khác" và tự nhập (góp ý Team X).
+  const finalIndustry = industry === OTHER ? otherIndustry.trim() : industry;
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const create = async (allowDuplicate: boolean) => {
     setBusy(true);
     try {
-      const { id } = await api<{ id: string }>("/api/clients", "POST", { name, industry, inputs });
+      const { id } = await api<{ id: string }>("/api/clients", "POST", { name, industry: finalIndustry, inputs, allowDuplicate });
+      setDuplicate(null);
       onOpenChange(false);
       router.push(`/clients/${id}`);
     } catch (err) {
-      toast.error((err as Error).message);
+      const msg = (err as Error).message;
+      if (msg.startsWith("Đã có hồ sơ")) setDuplicate(msg);
+      else toast.error(msg);
     } finally {
       setBusy(false);
     }
+  };
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void create(false);
   };
 
   return (
@@ -260,7 +273,15 @@ function NewClientDialog({
         <form onSubmit={submit} className="space-y-3">
           <div className="space-y-1.5">
             <Label htmlFor="c-name">Tên doanh nghiệp *</Label>
-            <Input id="c-name" required value={name} onChange={(e) => setName(e.target.value)} />
+            <Input
+              id="c-name"
+              required
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                setDuplicate(null);
+              }}
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="c-industry">Ngành *</Label>
@@ -277,18 +298,45 @@ function NewClientDialog({
                   {i}
                 </option>
               ))}
+              <option value={OTHER}>Khác (tự nhập)…</option>
             </select>
+            {industry === OTHER && (
+              <Input
+                aria-label="Tên ngành tự nhập"
+                data-testid="c-industry-other"
+                placeholder="Nhập tên ngành, vd. Công nghệ"
+                required
+                maxLength={200}
+                value={otherIndustry}
+                onChange={(e) => setOtherIndustry(e.target.value)}
+              />
+            )}
             {industries.length === 0 && <SyncIndustriesHint />}
           </div>
           <p className="text-xs text-muted-foreground">Nhập ít nhất một kênh:</p>
           {CHANNELS.map(([k, label]) => (
             <div key={k} className="space-y-1">
               <Label htmlFor={`c-${k}`}>{label}</Label>
-              <Input id={`c-${k}`} value={inputs[k] ?? ""} onChange={(e) => setInputs({ ...inputs, [k]: e.target.value })} />
+              <Input
+                id={`c-${k}`}
+                value={inputs[k] ?? ""}
+                onChange={(e) => {
+                  setInputs({ ...inputs, [k]: e.target.value });
+                  if (k === "mapsUrl") setDuplicate(null);
+                }}
+              />
             </div>
           ))}
-          <Button type="submit" className="w-full" disabled={busy || !name || !industry || !hasChannel}>
-            Tạo hồ sơ
+          {duplicate && (
+            <div role="alert" className="space-y-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="duplicate-warning">
+              <p>{duplicate}</p>
+              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => create(true)} data-testid="create-anyway">
+                Vẫn tạo hồ sơ
+              </Button>
+            </div>
+          )}
+          <Button type="submit" className="w-full" disabled={busy || !name || !finalIndustry || !hasChannel}>
+            {busy ? "Đang lưu…" : "Tạo hồ sơ"}
           </Button>
         </form>
       </DialogContent>

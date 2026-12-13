@@ -8,7 +8,8 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/components/auth-provider";
 import { BrandLogo } from "@/components/brand-logo";
 import { useUsers } from "@/hooks/firestore";
-import { isApproved, SERVICE_TEAM_HINTS, SERVICE_TEAM_LABELS, SERVICE_TEAMS, type ServiceTeam } from "@/lib/types";
+import { canLeadReview } from "@/lib/approval";
+import { isApproved, type AppUser, SERVICE_TEAM_HINTS, SERVICE_TEAM_LABELS, SERVICE_TEAMS, type ServiceTeam } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "./collab-widgets";
 import { cn } from "@/lib/utils";
@@ -33,7 +34,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     wasApproved.current = approved;
   }, [approved, router]);
 
-  const pendingCount = usePendingCount(user?.role === "admin" && approved);
+  const pendingCount = usePendingCount(approved ? user : null);
 
   // Catalog trống (lần chạy đầu / emulator vừa khởi động lại) → tự đồng bộ từ Google Sheets.
   const uid = approved ? user?.uid : undefined;
@@ -113,6 +114,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const nav = [
     { href: "/clients", label: "Khách hàng" },
     ...(user.role === "admin" ? [{ href: "/admin", label: "Quản trị" }] : []),
+    ...(user.role === "lead" ? [{ href: "/admin", label: "Duyệt tài khoản" }] : []),
   ];
 
   return (
@@ -213,7 +215,9 @@ function ChooseTeam({ compact = false }: { compact?: boolean }) {
 }
 
 /** Số tài khoản đang chờ duyệt (chỉ admin đọc được danh sách user). */
-function usePendingCount(enabled: boolean) {
+/** Số tài khoản chờ duyệt mà người đang đăng nhập duyệt được (admin: tất cả; trưởng nhóm: team của mình). */
+function usePendingCount(me: AppUser | null) {
   const users = useUsers();
-  return enabled ? users.filter((u) => u.active && !isApproved(u)).length : 0;
+  if (!me || (me.role !== "admin" && me.role !== "lead")) return 0;
+  return users.filter((u) => u.active && !isApproved(u) && canLeadReview(me, u)).length;
 }

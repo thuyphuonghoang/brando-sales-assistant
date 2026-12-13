@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { findDuplicate, nameKey } from "@/lib/duplicates";
 import type { Client } from "@/lib/types";
-import { requireUser } from "@/server/auth";
+import { HttpError, requireUser } from "@/server/auth";
 import { adminDb } from "@/server/firebase-admin";
 import { handle } from "@/server/http";
 import { logActivity } from "@/server/mail";
@@ -9,7 +10,9 @@ const url = z.string().trim().max(500).optional().or(z.literal(""));
 const Body = z
   .object({
     name: z.string().trim().min(2).max(200),
-    industry: z.string().trim().min(1),
+    industry: z.string().trim().min(1).max(200),
+    /** Sales đã xem cảnh báo trùng và xác nhận đây là khách khác. */
+    allowDuplicate: z.boolean().optional(),
     inputs: z.object({
       website: url,
       mapsUrl: url,
@@ -27,11 +30,32 @@ const Body = z
 export const POST = handle(async (req: Request) => {
   const user = await requireUser();
   const body = Body.parse(await req.json());
+  const db = adminDb();
+  const mapsUrl = body.inputs.mapsUrl?.trim() || "";
+  if (!body.allowDuplicate) {
+    // Chặn lead trùng (góp ý chị Phượng / Team X): trùng tên (bỏ dấu, hoa thường, khoảng trắng) hoặc trùng link Google Maps.
+    // Tìm trên mọi hồ sơ, kể cả của sales khác, nên chỉ báo tên khách, người phụ trách và ngày tạo.
+    const key = nameKey(body.name);
+    const [byKey, byName, byMaps] = await Promise.all([
+      db.collection("clients").where("nameKey", "==", key).limit(5).get(),
+      db.collection("clients").where("name", "==", body.name).limit(5).get(),
+      mapsUrl ? db.collection("clients").where("inputs.mapsUrl", "==", mapsUrl).limit(5).get() : null,
+    ]);
+    const existing = [...byKey.docs, ...byName.docs, ...(byMaps?.docs ?? [])].map((d) => d.data() as Client);
+    const dup = findDuplicate({ name: body.name, mapsUrl }, existing);
+    if (dup) {
+      throw new HttpError(
+        409,
+        `Đã có hồ sơ “${dup.client.name}” do ${dup.client.ownerName || "người khác"} phụ trách, tạo ngày ${new Date(dup.client.createdAt).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })} (${dup.reason}). Nếu đây là khách khác, bấm “Vẫn tạo hồ sơ”.`,
+      );
+    }
+  }
   const now = Date.now();
-  const ref = adminDb().collection("clients").doc();
+  const ref = db.collection("clients").doc();
   const client: Client = {
     id: ref.id,
     name: body.name,
+    nameKey: nameKey(body.name),
     industry: body.industry,
     inputs: Object.fromEntries(Object.entries(body.inputs).filter(([, v]) => v)) as Client["inputs"],
     ownerId: user.uid,

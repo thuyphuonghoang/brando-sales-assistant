@@ -357,3 +357,72 @@ test("9. Sales chọn Team X sau đăng nhập → thấy tiêu chí, case, gói
   await admin.context().close();
   await expect(page.getByTestId("current-team")).toContainText("Team Agency", { timeout: 10_000 });
 });
+
+test("8. Trưởng nhóm duyệt tài khoản chờ duyệt của team mình", async ({ browser, page }) => {
+  const tag = Date.now().toString(36);
+  const leadEmail = `truongnhom${tag}@brando.vn`;
+  const lead = await newUserPage(browser, leadEmail, "Trưởng Nhóm X");
+  await db.collection("users").doc(await uidOf(leadEmail)).update({ role: "lead", serviceTeam: "x", teamId: `team-${tag}` });
+
+  // Một người mới chọn Team X, một người mới chọn Team Agency
+  const email = `moix${tag}@gmail.com`;
+  await submitLogin(page, email, "Người Mới X");
+  await page.getByTestId("choose-team-x").click();
+  await expect(page.getByTestId("pending-team")).toContainText("Team X");
+  const other = await browser.newContext();
+  const otherPage = await other.newPage();
+  const otherEmail = `moiagency${tag}@gmail.com`;
+  await submitLogin(otherPage, otherEmail, "Người Mới Agency");
+  await otherPage.getByTestId("choose-team-agency").click();
+  await expect(otherPage.getByTestId("pending-team")).toContainText("Agency");
+
+  await lead.goto("/admin");
+  await expect(lead.getByRole("heading", { name: "Duyệt tài khoản" })).toBeVisible();
+  await expect(lead.getByTestId("pending-user").filter({ hasText: otherEmail })).toHaveCount(0);
+  // Trưởng nhóm không duyệt được người team khác, cũng không đổi được vai trò
+  const denied = await lead.request.patch(`/api/admin/users/${await uidOf(otherEmail)}`, { data: { approved: true, active: true } });
+  expect(denied.status()).toBe(403);
+  const noRole = await lead.request.patch(`/api/admin/users/${await uidOf(email)}`, { data: { role: "admin" } });
+  expect(noRole.status()).toBe(403);
+
+  const row = lead.getByTestId("pending-user").filter({ hasText: email });
+  await row.getByRole("button", { name: "Duyệt" }).click();
+  await expect(row).toHaveCount(0);
+  await expect(page.getByTestId("current-user")).toHaveText("Người Mới X", { timeout: 20_000 });
+  const saved = (await db.collection("users").doc(await uidOf(email)).get()).data()!;
+  expect(saved.teamId).toBe(`team-${tag}`);
+  expect(saved.approvedBy).toBe(await uidOf(leadEmail));
+  await other.close();
+  await lead.context().close();
+});
+
+test("9. Tạo hồ sơ trùng tên hoặc trùng link Maps thì được cảnh báo, ngành tự nhập được", async ({ page }) => {
+  await login(page, "sales1@brando.vn", "Sales Một");
+  const name = unique("Nhà Hàng Trùng");
+  await createClient(page, name);
+
+  const sameName = await page.request.post("/api/clients", {
+    data: { name: name.toUpperCase(), industry: "F&B", inputs: { website: "khac.vn" } },
+  });
+  expect(sameName.status()).toBe(409);
+  expect((await sameName.json()).error).toContain("trùng tên");
+
+  const sameMaps = await page.request.post("/api/clients", {
+    data: { name: unique("Tên Khác"), industry: "F&B", inputs: { mapsUrl: `https://maps.google.com/?q=${encodeURIComponent(name)}` } },
+  });
+  expect(sameMaps.status()).toBe(409);
+
+  // Qua giao diện: cảnh báo hiện ra, bấm "Vẫn tạo hồ sơ" thì tạo được; ngành "Khác" tự nhập
+  await page.goto("/clients");
+  await page.getByRole("button", { name: "+ Khách hàng mới" }).click();
+  await page.getByLabel("Tên doanh nghiệp *").fill(name);
+  await page.getByLabel("Ngành *").selectOption({ label: "Khác (tự nhập)…" });
+  await page.getByTestId("c-industry-other").fill("Công nghệ");
+  await page.getByLabel("Website").fill("congnghe.vn");
+  await page.getByRole("button", { name: "Tạo hồ sơ" }).click();
+  await expect(page.getByTestId("duplicate-warning")).toContainText("Sales Một");
+  await page.getByTestId("create-anyway").click();
+  await page.waitForURL("**/clients/**");
+  await expect(page.getByTestId("client-industry")).toHaveValue("Công nghệ");
+});
+
