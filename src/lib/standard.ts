@@ -7,6 +7,7 @@ import { lowShare, pct, replyShare } from "./outscraper";
 import { defaultSpeedLevel, formatLcp } from "./pagespeed";
 import { missingGroups } from "./photo-audit";
 import { localNeed } from "./brand-signals";
+import { seoNumber } from "./seo-metrics";
 import { slugify } from "./sheets-parse";
 import type { CaseDef, CaseMatch, CaseSuggestion, Client, Criterion, CriterionLevel, CriterionResult } from "./types";
 
@@ -222,11 +223,14 @@ function brandValue(c: Criterion, client: Client): Auto | null {
       return cat ? { category: cat, value: `Gợi ý: ${cat}`, evidence: `Tính từ ${big ?? "?"} bài báo lớn, ${local ?? "?"} bài báo tỉnh / linkdo (có ngân sách khi trên 3 báo lớn hoặc trên 10 báo tỉnh)` } : null;
     }
     case "SEO-BL-RATIO": {
-      const bl = numberOf("SEO-BACKLINK", client, () => undefined);
-      const tr = numberOf("SEO-TRAFFIC", client, () => undefined);
+      const auto = (code: string) => seoNumber(code, client.seoMetrics);
+      const bl = numberOf("SEO-BACKLINK", client, auto);
+      const tr = numberOf("SEO-TRAFFIC", client, auto);
       if (bl == null || !tr) return null;
       const r = Math.round((bl / tr) * 10) / 10;
-      return { num: r, value: `${r} backlink / 1 traffic`, evidence: `Tính từ ${bl} backlink và ${tr} traffic sales nhập` };
+      const typed = (code: string) => !!client.business?.criteria?.[code]?.trim();
+      const from = typed("SEO-BACKLINK") && typed("SEO-TRAFFIC") ? "sales nhập" : typed("SEO-BACKLINK") || typed("SEO-TRAFFIC") ? "sales nhập và DataForSEO" : "DataForSEO";
+      return { num: r, value: `${r} backlink / 1 traffic`, evidence: `Tính từ ${fmtInt(bl)} backlink và ${fmtInt(tr)} traffic (${from})` };
     }
     case "LOCAL-NEED": {
       const l = localNeed(client.place);
@@ -234,6 +238,40 @@ function brandValue(c: Criterion, client: Client): Auto | null {
       const cat = l && opts.find((o) => slugify(o) === (l.need ? "co" : "khong"));
       return cat ? { category: cat, value: `Gợi ý: ${cat}`, evidence: `Loại hình trên Google Maps: ${l!.kind} — sales chọn để xác nhận` } : null;
     }
+    default:
+      return null;
+  }
+}
+
+const fmtInt = (n: number) => n.toLocaleString("vi-VN");
+
+/** Team X: DR / AS, traffic tự nhiên, backlink của website từ DataForSEO. Sales nhập số Ahrefs / Semrush thì ghi đè. */
+function seoValue(c: Criterion, client: Client): Auto | null {
+  const m = client.seoMetrics;
+  const n = seoNumber(c.code, m);
+  if (!m || n == null) return null;
+  switch (c.code) {
+    case "SEO-DR":
+    case "SEO-AS":
+      return {
+        num: n,
+        value: `${n}/100${m.referringDomains != null ? ` · ${fmtInt(m.referringDomains)} domain trỏ về` : ""}`,
+        evidence: `Điểm uy tín domain ${m.domain} của DataForSEO (gần với ${c.code === "SEO-DR" ? "DR Ahrefs" : "AS Semrush"}, không trùng số) — có số ${c.code === "SEO-DR" ? "Ahrefs" : "Semrush"} thì nhập đè`,
+      };
+    case "SEO-TRAFFIC":
+      return {
+        num: n,
+        value: `${fmtInt(n)} lượt/tháng${m.keywords != null ? ` · ${fmtInt(m.keywords)} từ khóa, ${fmtInt(m.top10 ?? 0)} từ khóa top 10` : ""}`,
+        evidence: `Traffic tự nhiên ước tính tại Việt Nam của ${m.domain} (DataForSEO)`,
+      };
+    case "SEO-BACKLINK":
+      return {
+        num: n,
+        value: `${fmtInt(n)} backlink${m.referringDomains != null ? ` từ ${fmtInt(m.referringDomains)} domain` : ""}${m.spamScore != null ? ` · điểm spam ${m.spamScore}/100` : ""}`,
+        evidence: `Backlink đang sống của ${m.domain} (DataForSEO)`,
+      };
+    case "SEO-RD":
+      return { num: n, value: `${fmtInt(n)} domain`, evidence: `Domain trỏ về ${m.domain} (DataForSEO)` };
     default:
       return null;
   }
@@ -353,6 +391,7 @@ function hintFor(c: Criterion, client: Client): string | undefined {
 
 function autoValue(c: Criterion, client: Client): Auto | null {
   if (c.code.startsWith("WEB-")) return websiteValue(c, client);
+  if (c.code.startsWith("SEO-") && c.code !== "SEO-BL-RATIO") return seoValue(c, client);
   return mapsValue(c, client) ?? brandValue(c, client);
 }
 
@@ -446,7 +485,7 @@ function numericFact(code: string, client: Client): number | null {
   if (code === "MAP-REV" && client.place?.reviewCount != null) return client.place.reviewCount;
   if (code === "MAP-RATING" && client.place?.rating != null) return client.place.rating;
   if (code === "MAP-POST" && client.mapsExtra?.postsLast30 != null) return client.mapsExtra.postsLast30;
-  return null;
+  return seoNumber(code, client.seoMetrics) ?? null;
 }
 
 /** true = khớp, false = không khớp, null = chưa đủ dữ liệu để kiểm. */

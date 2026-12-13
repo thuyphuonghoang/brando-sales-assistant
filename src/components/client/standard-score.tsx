@@ -230,6 +230,11 @@ export function StandardScoreCard({ client }: { client: Client }) {
             )}
           </div>
         )}
+        {team === "x" && (client.seoMetrics?.backlinksError || client.seoMetrics?.trafficError) && (
+          <p className="text-xs text-muted-foreground" data-testid="seo-metrics-error">
+            Chỉ số SEO (DataForSEO): {[...new Set([client.seoMetrics.backlinksError, client.seoMetrics.trafficError].filter(Boolean))].join("; ")}. Mục thiếu số thì sales nhập tay.
+          </p>
+        )}
         {needRows.length > 0 && (
           <div data-testid="criteria-need">
             <div className="text-sm font-medium">Sales cần nhập ({needRows.length})</div>

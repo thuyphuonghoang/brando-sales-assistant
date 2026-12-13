@@ -5,6 +5,8 @@ import { findOnMapsViaGemini } from "@/server/google/maps-gemini";
 import { findBusiness, findCompetitors } from "@/server/google/places";
 import { fetchMapsExtra } from "@/server/google/outscraper";
 import { auditPhotos } from "@/server/google/photos";
+import { fetchSeoMetrics } from "@/server/google/dataforseo";
+import { domainOf } from "@/lib/seo-metrics";
 import { findBrandSignals, findOnMapsViaSerper, findOtaHints, serperKey } from "@/server/google/serper";
 import { researchOnGoogle } from "@/server/google/web-search";
 import { handle } from "@/server/http";
@@ -43,16 +45,19 @@ export const POST = handle(async (_req: Request, ctx: RouteContext<"/api/clients
   const teamX = user.serviceTeam === "x";
   const extras = maps.then(async ({ place, competitors }) => {
     const city = place?.address?.split(",").map((x) => x.trim()).filter(Boolean).at(-2);
-    const [mapsExtra, photoAudit, otaHints, brandSignals] = await Promise.all([
+    // Team X: DR, backlink, traffic tự nhiên của website (DataForSEO) thay cho tra tay Ahrefs / Semrush.
+    const domain = domainOf(client.inputs.website || place?.website);
+    const [mapsExtra, photoAudit, otaHints, brandSignals, seoMetrics] = await Promise.all([
       place ? fetchMapsExtra(place) : Promise.resolve(null),
       auditPhotos(place),
       findOtaHints(client, city, place?.name),
       teamX ? findBrandSignals(place?.name || client.name, competitors.map((c) => c.name)) : Promise.resolve(null),
+      teamX && domain ? fetchSeoMetrics(domain) : Promise.resolve(null),
     ]);
-    return { mapsExtra, photoAudit, otaHints, brandSignals };
+    return { mapsExtra, photoAudit, otaHints, brandSignals, seoMetrics };
   });
   const site = client.inputs.website ? auditWebsite(client.inputs.website) : Promise.resolve(null);
-  const [{ place, competitors, mapsError }, website, webResearch, { mapsExtra, photoAudit, otaHints, brandSignals }] = await Promise.all([maps, site, researchOnGoogle(client), extras]);
+  const [{ place, competitors, mapsError }, website, webResearch, { mapsExtra, photoAudit, otaHints, brandSignals, seoMetrics }] = await Promise.all([maps, site, researchOnGoogle(client), extras]);
 
   const update: Record<string, unknown> = { website, mapsError, researchedAt: Date.now(), updatedAt: Date.now() };
   // Chưa có khoá Places thì giữ dữ liệu Maps cũ (nếu có), không ghi đè bằng rỗng.
@@ -63,6 +68,7 @@ export const POST = handle(async (_req: Request, ctx: RouteContext<"/api/clients
     ["photoAudit", photoAudit, client.photoAudit],
     ["otaHints", otaHints, client.otaHints],
     ["brandSignals", brandSignals, client.brandSignals],
+    ["seoMetrics", seoMetrics, client.seoMetrics],
   ] as const) {
     if (v && (!v.error || !old || old.error)) update[k] = v;
   }
