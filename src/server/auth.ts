@@ -9,7 +9,7 @@ import { adminAuth, adminDb } from "./firebase-admin";
 import { sendMail } from "./mail";
 
 export const SESSION_COOKIE = "__session";
-export const SESSION_MAX_AGE_MS = 5 * 24 * 60 * 60 * 1000; // 5 ngày
+export const SESSION_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000; // 14 ngày, mức tối đa Firebase cho phép
 
 export class HttpError extends Error {
   constructor(
