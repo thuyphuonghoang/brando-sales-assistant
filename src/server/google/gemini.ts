@@ -4,7 +4,9 @@ import "server-only";
 import { enforceStatsLibrary, scoreFromScorecard } from "@/lib/stats-guard";
 import { applyMeasured, measuredNumbers } from "@/lib/scorecard";
 import type { Assessment, CheckResult, Client, CriterionResult, Industry, StatItem } from "@/lib/types";
-import { GEMINI_FALLBACK_MODELS } from "@/lib/gemini-models";
+import { ApiError } from "@google/genai";
+import { GEMINI_FALLBACK_MODELS, geminiErrorMessage } from "@/lib/gemini-models";
+import { HttpError } from "@/server/auth";
 import { generateWithFallback } from "./genai";
 import { googleMode, requireEnv } from "./index";
 
@@ -136,13 +138,31 @@ export function finalizeAssessment(raw: Omit<Assessment, "score" | "stats" | "sc
 
 export async function generateAssessment(input: AssessInput): Promise<{ assessment: Assessment; model: string }> {
   if (googleMode() === "mock") return { assessment: finalizeAssessment(mockRaw(input), input), model: geminiModel() };
-  const { res, model } = await generateWithFallback(requireEnv("GEMINI_API_KEY"), process.env.GEMINI_MODEL, {
-    contents: buildPrompt(input),
-    config: { responseMimeType: "application/json", responseJsonSchema: responseSchema },
-  });
-  const text = res.text;
-  if (!text) throw new Error("Gemini không trả về nội dung");
-  return { assessment: finalizeAssessment(JSON.parse(text), input), model };
+  const key = requireEnv("GEMINI_API_KEY");
+  const ask = () =>
+    generateWithFallback(key, process.env.GEMINI_MODEL, {
+      contents: buildPrompt(input),
+      config: { responseMimeType: "application/json", responseJsonSchema: responseSchema },
+    });
+  // Đôi khi AI trả JSON bị cắt giữa chừng: hỏi lại một lần trước khi báo lỗi.
+  for (let attempt = 0; ; attempt++) {
+    let res, model;
+    try {
+      ({ res, model } = await ask());
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : undefined;
+      console.error("[gemini] tạo nhận định lỗi", status, (e as Error).message);
+      throw new HttpError(503, geminiErrorMessage(status, (e as Error).message));
+    }
+    try {
+      const text = res.text;
+      if (!text) throw new Error("Gemini không trả về nội dung");
+      return { assessment: finalizeAssessment(JSON.parse(text), input), model };
+    } catch (e) {
+      console.error("[gemini] đọc kết quả lỗi", (e as Error).message);
+      if (attempt >= 1) throw new HttpError(503, "AI trả kết quả không đọc được. Bấm Tạo nhận định lại một lần nữa.");
+    }
+  }
 }
 
 // ---------- Mock: nhận định giả lập có chủ đích chèn 1 câu có số liệu "bịa" để kiểm tra bộ lọc ----------

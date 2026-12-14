@@ -19,7 +19,9 @@ export function handle<A extends unknown[]>(fn: (...args: A) => Promise<unknown>
         return NextResponse.json({ error: "Dữ liệu không hợp lệ", issues: e.issues }, { status: 400 });
       }
       console.error(e);
-      return NextResponse.json({ error: "Lỗi máy chủ, vui lòng thử lại" }, { status: 500 });
+      // App nội bộ: kèm lý do ngắn để sales chụp màn hình gửi admin là biết lỗi ở đâu.
+      const why = ((e as Error)?.message ?? "").replace(/\s+/g, " ").slice(0, 160);
+      return NextResponse.json({ error: `Lỗi máy chủ, vui lòng thử lại${why ? ` (${why})` : ""}` }, { status: 500 });
     }
   };
 }

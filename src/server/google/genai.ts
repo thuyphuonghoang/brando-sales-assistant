@@ -2,7 +2,7 @@ import "server-only";
 // Gọi Gemini có dự phòng model: khoá Gemini tạo mới không còn dùng được gemini-2.5-flash (404 "no longer
 // available to new users"), nên thử lần lượt các model còn mở và nhớ model chạy được.
 import { ApiError, type GenerateContentParameters, type GenerateContentResponse, GoogleGenAI } from "@google/genai";
-import { modelCandidates } from "@/lib/gemini-models";
+import { RETRY_NEXT_MODEL, modelCandidates } from "@/lib/gemini-models";
 
 let working: string | null = null;
 
@@ -21,8 +21,10 @@ export async function generateWithFallback(
       return { res, model };
     } catch (e) {
       last = e;
-      if (e instanceof ApiError && e.status === 404) {
-        console.warn(`[gemini] model ${model} không dùng được (404), thử model khác`);
+      // Mỗi model có hạn mức riêng: model này hết lượt hoặc quá tải thì thử model kế tiếp.
+      if (e instanceof ApiError && RETRY_NEXT_MODEL.has(e.status)) {
+        console.warn(`[gemini] model ${model} lỗi ${e.status}, thử model khác: ${e.message.slice(0, 200)}`);
+        if (working === model) working = null;
         continue;
       }
       throw e;
