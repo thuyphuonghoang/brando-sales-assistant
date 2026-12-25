@@ -8,6 +8,7 @@ import { CommentThread } from "@/components/collab-widgets";
 import { EditableField } from "@/components/editable-field";
 import { SourceBadge } from "@/components/source-badge";
 import { StandardScoreCard } from "./standard-score";
+import { ScanRequestCard } from "@/components/scan/scan-request-card";
 import { WebsiteCard } from "./website-card";
 import { WebResearchCard } from "./web-research-card";
 import { Button } from "@/components/ui/button";
@@ -142,6 +143,8 @@ export function ResearchTab({ client, locks }: { client: Client; locks: Record<s
   const b = client.business ?? {};
   return (
     <div className="space-y-4">
+      <ScanRequestCard client={client} />
+
       <Card>
         <CardHeader>
           <CardTitle>Kênh khai báo</CardTitle>
