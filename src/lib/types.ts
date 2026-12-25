@@ -277,6 +277,14 @@ export interface ScanRequest {
   note?: string | null;
 }
 
+/** config/scan: công tắc của Hàng chờ quét, chỉ admin đổi (qua server). */
+export interface ScanConfig {
+  /** Nền tảng đang tạm ngừng sau khi bị chặn: mẫu lệnh dặn Claude không mở, chỉ số ghi không rõ. */
+  pausedPlatforms: string[];
+  updatedAt?: number;
+  updatedBy?: string;
+}
+
 /** Một chỉ số Claude đọc trên màn hình. raw giữ nguyên chữ (vd. "1,2K"); num là số đã đổi khi đọc được. */
 export interface ScanValue {
   raw: string;

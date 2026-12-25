@@ -2,9 +2,9 @@
 import { collection, limit, orderBy, query, where } from "firebase/firestore";
 import { firebase } from "@/lib/firebase/client";
 import { OPEN_STATUSES, queueOrder } from "@/lib/scan-queue";
-import { isApproved, type ScanRequest } from "@/lib/types";
+import { isApproved, type ScanConfig, type ScanRequest } from "@/lib/types";
 import { useAuth } from "@/components/auth-provider";
-import { useQuery } from "./firestore";
+import { useDoc, useQuery } from "./firestore";
 
 function useOk() {
   const { user } = useAuth();
@@ -38,4 +38,11 @@ export function useClientQueue(clientId: string): ScanRequest[] {
     ok ? `scanQueue:client:${clientId}` : "none",
   );
   return [...q.data].sort((a, b) => b.createdAt - a.createdAt);
+}
+
+/** Công tắc của Hàng chờ quét (config/scan). */
+export function useScanConfig(): ScanConfig {
+  const ok = useOk();
+  const d = useDoc<ScanConfig>(ok ? "config/scan" : null).data;
+  return { ...d, pausedPlatforms: d?.pausedPlatforms ?? [] };
 }
