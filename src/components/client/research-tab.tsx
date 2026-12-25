@@ -10,6 +10,7 @@ import { SourceBadge } from "@/components/source-badge";
 import { StandardScoreCard } from "./standard-score";
 import { ScanRequestCard } from "@/components/scan/scan-request-card";
 import { ScanResultCard } from "@/components/scan/scan-result-card";
+import { useScanConfig } from "@/hooks/scan-queue";
 import { WebsiteCard } from "./website-card";
 import { WebResearchCard } from "./web-research-card";
 import { Button } from "@/components/ui/button";
@@ -121,6 +122,7 @@ function PlaceSummary({ place }: { place: PlaceInfo }) {
 
 export function ResearchTab({ client, locks }: { client: Client; locks: Record<string, FieldLock> }) {
   const [busy, setBusy] = useState(false);
+  const apiOff = useScanConfig().apiResearch === false;
   const run = async () => {
     setBusy(true);
     try {
@@ -162,9 +164,14 @@ export function ResearchTab({ client, locks }: { client: Client; locks: Record<s
               </li>
             ))}
           </ul>
-          <Button onClick={run} disabled={busy} data-testid="run-research">
+          <Button onClick={run} disabled={busy || apiOff} data-testid="run-research">
             {busy ? "Đang thu thập…" : client.researchedAt ? "Thu thập lại dữ liệu" : "Thu thập dữ liệu"}
           </Button>
+          {apiOff && (
+            <p className="text-xs text-muted-foreground" data-testid="api-research-off">
+              Thu thập tự động bằng API đã tắt. Gửi yêu cầu quét các kênh bằng Claude ở thẻ trên cùng; dữ liệu đã thu thập trước đây vẫn giữ.
+            </p>
+          )}
           {client.researchedAt && (
             <p className="text-xs text-muted-foreground">Lần cuối: {new Date(client.researchedAt).toLocaleString("vi-VN")}</p>
           )}

@@ -10,6 +10,7 @@ import { loadCatalog } from "@/server/google/sheets";
 import { defaultIndustries } from "@/lib/sheets-parse";
 import { handle } from "@/server/http";
 import { logActivity } from "@/server/mail";
+import { loadScanConfig } from "@/server/scan";
 
 export const maxDuration = 120;
 
@@ -20,6 +21,9 @@ export const POST = handle(async (_req: Request, ctx: RouteContext<"/api/clients
   const user = await requireUser();
   const { id } = await ctx.params;
   const client = await loadClientFor(user, id);
+  if ((await loadScanConfig()).geminiAssessment === false) {
+    throw new HttpError(409, "Nhận định bằng Gemini đã tắt ở trang Quản trị. Dùng nhận định và 3 vấn đề trong Kết quả Claude quét ở tab Research.");
+  }
   // Nhận định theo team của sales: Team X chấm theo tab "X - Tiêu chí" (SEO, báo, entity).
   const team = user.serviceTeam ?? "agency";
   const catalog = await loadCatalog(team);

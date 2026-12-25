@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useScanConfig } from "@/hooks/scan-queue";
 
 const RESULT_STYLE: Record<CheckResult, string> = {
   "Đạt": "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
@@ -27,6 +28,7 @@ export function AssessmentTab({ client, assessment }: { client: Client; assessme
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<Assessment | null>(null);
   const [showOriginal, setShowOriginal] = useState(false);
+  const aiOff = useScanConfig().geminiAssessment === false;
 
   const generate = async () => {
     if (assessment && !confirm("Tạo lại nhận định sẽ thay bản AI hiện tại và bỏ bản đã sửa. Tiếp tục?")) return;
@@ -85,9 +87,14 @@ export function AssessmentTab({ client, assessment }: { client: Client; assessme
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <Button onClick={generate} disabled={busy} data-testid="run-assessment">
+          <Button onClick={generate} disabled={busy || aiOff} data-testid="run-assessment">
             {busy ? "AI đang phân tích…" : "Tạo nhận định (AI)"}
           </Button>
+          {aiOff && (
+            <p className="mt-2 text-xs text-muted-foreground" data-testid="gemini-assessment-off">
+              Nhận định bằng Gemini đã tắt. Xem nhận định và 3 vấn đề trong Kết quả Claude quét ở tab Research.
+            </p>
+          )}
         </CardContent>
       </Card>
     );
@@ -104,7 +111,7 @@ export function AssessmentTab({ client, assessment }: { client: Client; assessme
         <Button variant="outline" size="sm" onClick={() => setEditing(structuredClone(assessment.edited ?? assessment.ai))}>
           Sửa nhận định
         </Button>
-        <Button variant="outline" size="sm" onClick={generate} disabled={busy}>
+        <Button variant="outline" size="sm" onClick={generate} disabled={busy || aiOff} title={aiOff ? "Nhận định bằng Gemini đã tắt ở trang Quản trị" : undefined}>
           {busy ? "Đang tạo…" : "Tạo lại (AI)"}
         </Button>
         {assessment.edited && (
