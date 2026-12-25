@@ -30,6 +30,8 @@ export interface AppUser {
   createdAt?: number;
   approvedBy?: string | null;
   approvedAt?: number | null;
+  /** Người chạy cố định: người duy nhất dùng PC văn phòng để chạy Claude quét từng khách trong Hàng chờ. Admin bật ở /admin. */
+  runner?: boolean;
 }
 
 /** User cũ không có field `approved` được coi là đã duyệt. */
@@ -38,7 +40,7 @@ export function isApproved(u: Pick<AppUser, "approved">): boolean {
 }
 
 /** Nhãn nguồn bắt buộc cho mọi thông tin hiển thị. */
-export type SourceLabel = "Thu thập" | "AI nhận định" | "Sales nhập";
+export type SourceLabel = "Thu thập" | "AI nhận định" | "Sales nhập" | "Claude quét";
 
 export const SECTION_KEYS = [
   "company_info",
@@ -236,9 +238,82 @@ export interface Client {
   brandSignals?: BrandSignals | null;
   /** Team X: DR / backlink / traffic tự nhiên của website khách (DataForSEO). */
   seoMetrics?: SeoMetrics | null;
+  /** Kết quả người chạy cố định dán từ Claude in Chrome (Hàng chờ quét). Ưu tiên sau Sales nhập, trước số app tự đo. */
+  scan?: ScanResult | null;
   researchedAt?: number | null;
   createdAt: number;
   updatedAt: number;
+}
+
+// ---------- Hàng chờ quét (Claude in Chrome trên PC văn phòng) ----------
+/** scan = quét hiện trạng các kênh của khách; question = câu hỏi thêm của sale về khách đã quét. */
+export type ScanKind = "scan" | "question";
+export type ScanStatus = "waiting" | "running" | "done" | "failed" | "cancelled";
+export const SCAN_STATUS_LABELS: Record<ScanStatus, string> = {
+  waiting: "Chờ",
+  running: "Đang quét",
+  done: "Xong",
+  failed: "Không quét được",
+  cancelled: "Đã huỷ",
+};
+
+/** Một yêu cầu trong collection scanQueue. Chỉ server ghi; mọi tài khoản đã duyệt đọc được để biết số thứ tự. */
+export interface ScanRequest {
+  id: string;
+  kind: ScanKind;
+  clientId: string;
+  clientName: string;
+  /** Team dịch vụ của sale gửi yêu cầu: quyết định checklist tiêu chí trong mẫu lệnh. */
+  serviceTeam: ServiceTeam;
+  question?: string;
+  answer?: string;
+  status: ScanStatus;
+  requestedBy: string;
+  requestedByName: string;
+  createdAt: number;
+  startedAt?: number | null;
+  finishedAt?: number | null;
+  runnerId?: string | null;
+  runnerName?: string | null;
+  /** Lý do không quét được, hoặc ghi chú của người chạy. */
+  note?: string | null;
+}
+
+/** config/scan: công tắc của Hàng chờ quét, chỉ admin đổi (qua server). */
+export interface ScanConfig {
+  /** Nền tảng đang tạm ngừng sau khi bị chặn: mẫu lệnh dặn Claude không mở, chỉ số ghi không rõ. */
+  pausedPlatforms: string[];
+  /** false = tắt nút "Thu thập dữ liệu" (Places, Serper, Outscraper, PageSpeed, DataForSEO, Gemini tra Google). Thiếu = bật. */
+  apiResearch?: boolean;
+  /** false = tắt "Tạo nhận định (AI)" bằng Gemini; dùng nhận định từ kết quả Claude quét. Thiếu = bật. */
+  geminiAssessment?: boolean;
+  updatedAt?: number;
+  updatedBy?: string;
+}
+
+/** Một chỉ số Claude đọc trên màn hình. raw giữ nguyên chữ (vd. "1,2K"); num là số đã đổi khi đọc được. */
+export interface ScanValue {
+  raw: string;
+  num?: number;
+  unit?: string;
+}
+
+/** Khối kết quả quét đã kiểm khuôn, lưu ở clients/{id}.scan. */
+export interface ScanResult {
+  /** Chỉ số theo mã tiêu chí Bộ chuẩn. */
+  values: Record<string, ScanValue>;
+  /** Mã Claude không đọc được, kèm lý do (vd. "Trang đòi đăng nhập"). */
+  unknown: Record<string, string>;
+  /** Nhận định ngắn của Claude, chỉ dùng số vừa đọc. */
+  summary: string;
+  problems: { problem: string; solution: string }[];
+  /** Điểm Claude ghi cần sale xác nhận (vd. chưa chắc đúng trang). */
+  needsConfirm: string[];
+  team: ServiceTeam;
+  requestId: string;
+  pastedAt: number;
+  pastedBy: string;
+  pastedByName: string;
 }
 
 // ---------- Catalog (cache từ Google Sheets) ----------
@@ -278,7 +353,7 @@ export interface CriterionResult {
   /** Giá trị đo được hoặc sales nhập, dạng chữ để hiển thị. */
   value?: string;
   evidence: string;
-  source: "Thu thập" | "Sales nhập" | "Chưa có dữ liệu";
+  source: "Thu thập" | "Sales nhập" | "Claude quét" | "Chưa có dữ liệu";
   /** Tiêu chí phân loại (AREA…): nhóm app tự gợi ý khi sales chưa chọn. */
   category?: string;
   /** Gợi ý chưa đủ tin cậy để tự chấm (vd. số review Tripadvisor đọc từ Google) — sales xác nhận rồi nhập. */

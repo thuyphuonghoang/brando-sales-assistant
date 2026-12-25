@@ -50,6 +50,7 @@ beforeEach(async () => {
     });
     await setDoc(doc(db, "clients", "c1", "quotes", "q1"), { version: 1 });
     await setDoc(doc(db, "catalog", "prices"), { items: [] });
+    await setDoc(doc(db, "scanQueue", "r1"), { kind: "scan", clientId: "c1", clientName: "Khách 1", status: "waiting", requestedBy: "sales1", createdAt: 1 });
   });
 });
 
@@ -130,5 +131,29 @@ describe("phân quyền khách hàng", () => {
   it("user bị khoá mất quyền", async () => {
     await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "users", "sales1"), { active: false }));
     await assertFails(getDoc(doc(as("sales1", "sales1@brando.vn"), "clients", "c1")));
+  });
+});
+
+describe("hàng chờ quét", () => {
+  it("tài khoản đã duyệt đọc được hàng chờ để biết số thứ tự", async () => {
+    await assertSucceeds(getDocs(collection(as("sales2", "sales2@brando.vn"), "scanQueue")));
+  });
+  it("tài khoản chờ duyệt không đọc được", async () => {
+    await assertFails(getDoc(doc(as("pending", "moi@gmail.com"), "scanQueue", "r1")));
+  });
+  it("chỉ server ghi, kể cả người gửi và admin", async () => {
+    await assertFails(updateDoc(doc(as("sales1", "sales1@brando.vn"), "scanQueue", "r1"), { status: "done" }));
+    await assertFails(addDoc(collection(as("admin", "admin@brando.vn"), "scanQueue"), { status: "waiting" }));
+  });
+});
+
+describe("công tắc hàng chờ quét", () => {
+  it("tài khoản đã duyệt đọc được config/scan, không ai ghi được từ trình duyệt", async () => {
+    await assertSucceeds(getDoc(doc(as("sales1", "sales1@brando.vn"), "config", "scan")));
+    await assertFails(getDoc(doc(as("pending", "moi@gmail.com"), "config", "scan")));
+    await assertFails(setDoc(doc(as("admin", "admin@brando.vn"), "config", "scan"), { pausedPlatforms: [] }));
+  });
+  it("nhật ký cảnh báo chỉ server đọc và ghi", async () => {
+    await assertFails(getDocs(collection(as("admin", "admin@brando.vn"), "scanAlerts")));
   });
 });
