@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/components/auth-provider";
 import { BrandLogo } from "@/components/brand-logo";
 import { useUsers } from "@/hooks/firestore";
+import { useOpenQueue } from "@/hooks/scan-queue";
 import { canLeadReview } from "@/lib/approval";
 import { isApproved, type AppUser, SERVICE_TEAM_HINTS, SERVICE_TEAM_LABELS, SERVICE_TEAMS, type ServiceTeam } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [approved, router]);
 
   const pendingCount = usePendingCount(approved ? user : null);
+  const waitingCount = useOpenQueue().data.length;
 
   // Catalog trống (lần chạy đầu / emulator vừa khởi động lại) → tự đồng bộ từ Google Sheets.
   const uid = approved ? user?.uid : undefined;
@@ -113,6 +115,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const nav = [
     { href: "/clients", label: "Khách hàng" },
+    { href: "/queue", label: "Hàng chờ" },
     ...(user.role === "admin" ? [{ href: "/admin", label: "Quản trị" }] : []),
     ...(user.role === "lead" ? [{ href: "/admin", label: "Duyệt tài khoản" }] : []),
   ];
@@ -137,6 +140,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   )}
                 >
                   {n.label}
+                  {n.href === "/queue" && waitingCount > 0 && (
+                    <span className="rounded-full bg-white/20 px-1.5 text-[11px] leading-5 font-semibold text-white" data-testid="queue-count">
+                      {waitingCount}
+                    </span>
+                  )}
                   {n.href === "/admin" && pendingCount > 0 && (
                     <span
                       className="rounded-full bg-primary px-1.5 text-[11px] leading-5 font-semibold text-white"

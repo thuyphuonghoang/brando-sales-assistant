@@ -11,6 +11,8 @@ const Body = z.object({
   serviceTeam: z.enum(["agency", "x"]).optional(),
   active: z.boolean().optional(),
   approved: z.boolean().optional(),
+  /** Người chạy cố định của Hàng chờ quét. */
+  runner: z.boolean().optional(),
 });
 
 // Admin: đổi vai trò, nhóm, team, khoá / duyệt bất kỳ tài khoản nào.

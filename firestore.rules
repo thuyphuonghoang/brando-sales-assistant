@@ -98,6 +98,13 @@ service cloud.firestore {
       }
     }
 
+    // Hàng chờ quét: mọi tài khoản đã duyệt đọc được (để thấy số thứ tự; chỉ có tên khách, người gửi, trạng thái
+    // và câu hỏi thêm, không có dữ liệu khách). Chỉ server ghi, qua /api/clients/[id]/scan và /api/scan-queue/**.
+    match /scanQueue/{id} {
+      allow read: if active();
+      allow write: if false;
+    }
+
     match /mail/{id} { allow read, write: if false; }
     match /usage/{id} { allow read, write: if false; }
     match /_mock/{path=**} { allow read, write: if false; }

@@ -150,7 +150,10 @@ function AdminSections() {
       <Card>
         <CardHeader>
           <CardTitle>Người dùng</CardTitle>
-          <CardDescription>Người dùng tự xuất hiện sau lần đăng nhập đầu tiên (mặc định vai trò Sales, chờ duyệt). Tắt “Hoạt động” để khoá tài khoản.</CardDescription>
+          <CardDescription>
+            Người dùng tự xuất hiện sau lần đăng nhập đầu tiên (mặc định vai trò Sales, chờ duyệt). Tắt “Hoạt động” để khoá tài khoản. Bật “Người chạy” cho
+            một người duy nhất chạy Hàng chờ quét trên PC văn phòng.
+          </CardDescription>
         </CardHeader>
         <CardContent className="overflow-x-auto">
           <Table>
@@ -162,6 +165,7 @@ function AdminSections() {
                 <TableHead>Team</TableHead>
                 <TableHead>Nhóm</TableHead>
                 <TableHead>Trạng thái</TableHead>
+                <TableHead title="Người duy nhất dùng PC văn phòng để chạy Claude quét các yêu cầu trong Hàng chờ">Người chạy</TableHead>
                 <TableHead>Hoạt động</TableHead>
               </TableRow>
             </TableHeader>
@@ -216,6 +220,13 @@ function AdminSections() {
                     )}
                   </TableCell>
                   <TableCell>
+                    <Switch
+                      checked={u.runner === true}
+                      aria-label={`Người chạy: ${u.email}`}
+                      onCheckedChange={(v) => patch(u, { runner: !!v })}
+                    />
+                  </TableCell>
+                  <TableCell>
                     <Switch checked={u.active} disabled={u.uid === user.uid} onCheckedChange={(v) => patch(u, { active: !!v })} />
                   </TableCell>
                 </TableRow>
@@ -228,7 +239,7 @@ function AdminSections() {
   );
 }
 
-async function patchUser(u: AppUser, body: Partial<Pick<AppUser, "role" | "teamId" | "serviceTeam" | "active" | "approved">>) {
+async function patchUser(u: AppUser, body: Partial<Pick<AppUser, "role" | "teamId" | "serviceTeam" | "active" | "approved" | "runner">>) {
   try {
     await api(`/api/admin/users/${u.uid}`, "PATCH", body);
     return true;

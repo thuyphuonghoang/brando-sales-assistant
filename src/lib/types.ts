@@ -30,6 +30,8 @@ export interface AppUser {
   createdAt?: number;
   approvedBy?: string | null;
   approvedAt?: number | null;
+  /** Người chạy cố định: người duy nhất dùng PC văn phòng để chạy Claude quét từng khách trong Hàng chờ. Admin bật ở /admin. */
+  runner?: boolean;
 }
 
 /** User cũ không có field `approved` được coi là đã duyệt. */
@@ -237,6 +239,40 @@ export interface Client {
   researchedAt?: number | null;
   createdAt: number;
   updatedAt: number;
+}
+
+// ---------- Hàng chờ quét (Claude in Chrome trên PC văn phòng) ----------
+/** scan = quét hiện trạng các kênh của khách; question = câu hỏi thêm của sale về khách đã quét. */
+export type ScanKind = "scan" | "question";
+export type ScanStatus = "waiting" | "running" | "done" | "failed" | "cancelled";
+export const SCAN_STATUS_LABELS: Record<ScanStatus, string> = {
+  waiting: "Chờ",
+  running: "Đang quét",
+  done: "Xong",
+  failed: "Không quét được",
+  cancelled: "Đã huỷ",
+};
+
+/** Một yêu cầu trong collection scanQueue. Chỉ server ghi; mọi tài khoản đã duyệt đọc được để biết số thứ tự. */
+export interface ScanRequest {
+  id: string;
+  kind: ScanKind;
+  clientId: string;
+  clientName: string;
+  /** Team dịch vụ của sale gửi yêu cầu: quyết định checklist tiêu chí trong mẫu lệnh. */
+  serviceTeam: ServiceTeam;
+  question?: string;
+  answer?: string;
+  status: ScanStatus;
+  requestedBy: string;
+  requestedByName: string;
+  createdAt: number;
+  startedAt?: number | null;
+  finishedAt?: number | null;
+  runnerId?: string | null;
+  runnerName?: string | null;
+  /** Lý do không quét được, hoặc ghi chú của người chạy. */
+  note?: string | null;
 }
 
 // ---------- Catalog (cache từ Google Sheets) ----------
