@@ -6,7 +6,9 @@ import { findBusiness, findCompetitors } from "@/server/google/places";
 import { fetchMapsExtra } from "@/server/google/outscraper";
 import { auditPhotos } from "@/server/google/photos";
 import { fetchSeoMetrics } from "@/server/google/dataforseo";
-import { domainOf } from "@/lib/seo-metrics";
+import type { BrandIdentity } from "@/lib/brand-match";
+import type { PlaceInfo } from "@/lib/types";
+import { ownDomain } from "@/lib/seo-metrics";
 import { findBrandSignals, findOnMapsViaSerper, findOtaHints, serperKey } from "@/server/google/serper";
 import { researchOnGoogle } from "@/server/google/web-search";
 import { handle } from "@/server/http";
@@ -15,6 +17,8 @@ import { auditWebsite } from "@/server/website";
 import { loadScanConfig } from "@/server/scan";
 
 export const maxDuration = 60;
+
+const identityOf = (p: PlaceInfo): BrandIdentity => ({ names: [p.name], address: p.address, phone: p.phone, website: p.website });
 
 // Thu thập dữ liệu: Google Business Profile + 3–5 đối thủ cùng loại, cùng khu vực, khám website (nếu có link),
 // và tra Google bằng Gemini (mạng xã hội, báo chí, đánh giá ngoài Maps). Tra Google lỗi thì vẫn lưu phần còn lại.
@@ -48,20 +52,31 @@ export const POST = handle(async (_req: Request, ctx: RouteContext<"/api/clients
   // Sales Team X: thêm tìm báo chí, hồ sơ mạng xã hội, báo của đối thủ (Serper). Sales Agency không tốn lượt này.
   const teamX = user.serviceTeam === "x";
   const extras = maps.then(async ({ place, competitors }) => {
-    const city = place?.address?.split(",").map((x) => x.trim()).filter(Boolean).at(-2);
     // Team X: DR, backlink, traffic tự nhiên của website (DataForSEO) thay cho tra tay Ahrefs / Semrush.
-    const domain = domainOf(client.inputs.website || place?.website);
+    const domain = ownDomain(client.inputs.website) ?? ownDomain(place?.website);
+    // Hồ sơ nhận diện để lọc đúng thương hiệu, không lẫn nơi trùng tên. Maps không ra lần này thì dùng địa điểm đã lưu.
+    const at = place ?? client.place;
+    const { website, fanpage, tiktok, instagram } = client.inputs;
+    const brand: BrandIdentity = {
+      names: [...new Set([at?.name, client.name].filter((n): n is string => !!n))],
+      address: at?.address,
+      phone: at?.phone,
+      website: ownDomain(website) ? website : at?.website,
+      channels: [fanpage, tiktok, instagram].filter((c): c is string => !!c),
+    };
     const [mapsExtra, photoAudit, otaHints, brandSignals, seoMetrics] = await Promise.all([
       place ? fetchMapsExtra(place) : Promise.resolve(null),
       auditPhotos(place),
-      findOtaHints(client, city, place?.name),
-      teamX ? findBrandSignals(place?.name || client.name, competitors.map((c) => c.name)) : Promise.resolve(null),
+      findOtaHints(brand),
+      teamX ? findBrandSignals(brand, competitors.map(identityOf)) : Promise.resolve(null),
       teamX && domain ? fetchSeoMetrics(domain) : Promise.resolve(null),
     ]);
     return { mapsExtra, photoAudit, otaHints, brandSignals, seoMetrics };
   });
+  // Chờ Maps tối đa 8 giây để tra Google kèm địa chỉ; lâu hơn thì dùng địa điểm đã lưu lần trước.
+  const google = Promise.race([maps.then((m) => m.place), new Promise<null>((r) => setTimeout(() => r(null), 8_000))]).then((p) => researchOnGoogle(client, p ?? client.place));
   const site = client.inputs.website ? auditWebsite(client.inputs.website) : Promise.resolve(null);
-  const [{ place, competitors, mapsError }, website, webResearch, { mapsExtra, photoAudit, otaHints, brandSignals, seoMetrics }] = await Promise.all([maps, site, researchOnGoogle(client), extras]);
+  const [{ place, competitors, mapsError }, website, webResearch, { mapsExtra, photoAudit, otaHints, brandSignals, seoMetrics }] = await Promise.all([maps, site, google, extras]);
 
   const update: Record<string, unknown> = { website, mapsError, researchedAt: Date.now(), updatedAt: Date.now() };
   // Chưa có khoá Places thì giữ dữ liệu Maps cũ (nếu có), không ghi đè bằng rỗng.
@@ -76,6 +91,8 @@ export const POST = handle(async (_req: Request, ctx: RouteContext<"/api/clients
   ] as const) {
     if (v && (!v.error || !old || old.error)) update[k] = v;
   }
+  // Số SEO cũ đo nhầm domain dùng chung (vd. facebook.com khi khách chưa có website) → bỏ.
+  if (!update.seoMetrics && client.seoMetrics && !ownDomain(client.seoMetrics.domain)) update.seoMetrics = null;
   // Tra Google lỗi (hết lượt, thiếu khoá) thì giữ kết quả cũ nếu có, chỉ ghi lỗi khi chưa có gì.
   if (!webResearch.error || !client.webResearch?.summary) update.webResearch = webResearch;
   await adminDb().collection("clients").doc(id).update(update);

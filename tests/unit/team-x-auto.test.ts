@@ -52,18 +52,20 @@ describe("khám website Team X", () => {
   });
 });
 
+const hoaMai = { names: ["Spa Hoa Mai"], address: "5 Lê Lợi, Vĩnh Ninh, Huế, Việt Nam", phone: "+84 901 234 567", channels: ["https://facebook.com/spahoamai/"] };
+
 describe("tín hiệu thương hiệu (Serper)", () => {
   it("phân loại báo lớn / báo tỉnh, chỉ tính bài có đúng tên", () => {
     expect(pressTier("https://vnexpress.net/abc")).toBe("big");
     expect(pressTier("https://baoquangninh.vn/abc")).toBe("local");
     const r = classifyPress(
       [
-        { title: "Spa Hoa Mai khai trương", link: "https://vnexpress.net/1", source: "VnExpress" },
-        { title: "Chuyện làng", snippet: "ghé SPA HOA MAI", link: "https://baothainguyen.vn/2" },
+        { title: "Spa Hoa Mai khai trương tại 5 Lê Lợi", link: "https://vnexpress.net/1", source: "VnExpress" },
+        { title: "Chuyện làng", snippet: "ghé SPA HOA MAI, đặt lịch 0901 234 567", link: "https://baothainguyen.vn/2" },
         { title: "Spa khác", link: "https://dantri.com.vn/3" },
         { title: "Spa Hoa Mai khai trương", link: "https://vnexpress.net/1" },
       ],
-      "Spa Hoa Mai",
+      hoaMai,
     );
     expect(r.big.map((h) => h.url)).toEqual(["https://vnexpress.net/1"]);
     expect(r.local.map((h) => h.url)).toEqual(["https://baothainguyen.vn/2"]);
@@ -73,14 +75,19 @@ describe("tín hiệu thương hiệu (Serper)", () => {
     const p = socialProfiles(
       [
         { title: "Spa Hoa Mai | Facebook", link: "https://www.facebook.com/spahoamai" },
-        { title: "spahoamai (@spahoamai) TikTok", link: "https://www.tiktok.com/@spahoamai" },
+        { title: "spahoamai (@spahoamai) TikTok", link: "https://www.tiktok.com/@spahoamai", snippet: "5 Lê Lợi, Huế" },
+        { title: "Spa Hoa Mai | Instagram", link: "https://instagram.com/hoamai.hn", snippet: "Spa tại Hà Nội" },
         { title: "Spa Hoa Mai", link: "https://spahoamai.vn" },
         { title: "Người khác | Instagram", link: "https://instagram.com/khac" },
       ],
-      "Spa Hoa Mai",
+      hoaMai,
     );
-    expect(p.map((x) => x.site)).toEqual(["Facebook", "TikTok"]);
-    expect(competitorPress([{ title: "Spa Lan khai trương", link: "https://soha.vn/1" }, { title: "Tin khác", link: "https://soha.vn/2" }], ["Spa Lan", "Spa Cúc"])).toMatchObject([{ competitor: "Spa Lan" }]);
+    expect(p.profiles.map((x) => x.site)).toEqual(["Facebook", "TikTok"]);
+    expect(p.unsure).toMatchObject([{ source: "Instagram", kind: "social" }]);
+    expect(competitorPress([{ title: "Spa Lan khai trương 9 Trần Phú", link: "https://soha.vn/1" }, { title: "Tin khác", link: "https://soha.vn/2" }, { title: "Spa Cúc giảm giá", link: "https://soha.vn/3" }], [{ names: ["Spa Lan"], address: "9 Trần Phú, Huế" }, { names: ["Spa Cúc"] }])).toMatchObject({
+      hits: [{ competitor: "Spa Lan" }],
+      unsure: [{ url: "https://soha.vn/3" }],
+    });
     expect(localNeed({ category: "Nha khoa" })).toEqual({ need: true, kind: "Nha khoa" });
     expect(localNeed({ category: "Công ty phần mềm" })?.need).toBe(false);
     expect(localNeed({})).toBeNull();

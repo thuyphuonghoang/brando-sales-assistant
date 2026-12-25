@@ -99,6 +99,26 @@ async function fetchPage(start: URL, timeoutMs = TIMEOUT_MS): Promise<{ finalUrl
   throw new Error("Quá nhiều chuyển hướng");
 }
 
+/** Chữ trong một bài viết (bỏ mã, menu), để kiểm tra bài có nói đúng khách không. Không đọc được → "". */
+export async function fetchArticleText(raw: string): Promise<string> {
+  const u = normalizeUrl(raw);
+  if (!u) return "";
+  try {
+    const page = await fetchPage(u, 6_000);
+    if (page.status >= 400) return "";
+    // Chỉ lấy thân bài khi có thẻ <article>, tránh nhầm với danh sách "tin liên quan".
+    const body = page.html.match(/<article\b[\s\S]*?<\/article>/i)?.[0] ?? page.html;
+    return body
+      .replace(/<(script|style|nav|footer|aside|header)\b[\s\S]*?<\/\1>/gi, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&nbsp;/g, " ")
+      .replace(/\s+/g, " ")
+      .slice(0, 20_000);
+  } catch {
+    return "";
+  }
+}
+
 /** Đo tốc độ bằng Google PageSpeed (mobile hoặc desktop). Chạy được không cần khoá nhưng giới hạn rất thấp; có PAGESPEED_API_KEY thì dùng. */
 async function measureSpeed(url: string, strategy: SpeedStrategy): Promise<SpeedResult> {
   const key = process.env.PAGESPEED_API_KEY;

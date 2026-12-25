@@ -30,6 +30,7 @@ Local login: with `NEXT_PUBLIC_USE_EMULATORS=true` the login page shows an "Đă
 - **Pure business logic lives in `src/lib`** and is shared by server and client preview: `pricing.ts` (VND rounding; server is authoritative), `stats-guard.ts` (strips any sentence whose numbers are not in the STATS library — applied to Gemini output, sales edits, and quote benefits), `packages.ts` (RULES → Cơ bản/Khuyến nghị/Toàn diện, budget warning, never auto-discount), `present.ts` (whitelist for `/present`).
 - **`/present/[id]`** is a server component rendering only `toPresentation()` output; never pass raw client/assessment objects to it or its client children (e2e test 7 checks the HTML).
 - **Realtime collaboration**: `src/hooks/collab.ts` (presence heartbeat, soft field locks in `clients/{id}/locks/{path with . → __}` expiring after 60 s, per-field `updateDoc` + activity log) and `src/components/editable-field.tsx`.
+- **Brand matching** (`src/lib/brand-match.ts`): a Google result counts for a client only when the name matches **and** an address, phone, website or declared channel does. Name-only or conflicting hits go to `brandSignals.unsure` / `OtaHint.unsure`, are listed in `BrandCheckCard` for sales to confirm, and must never be counted in scoring.
 - **Assessments** store `ai` (original) and `edited` (sales version) in `clients/{id}/assessment/current`; UI shows `edited ?? ai`.
 
 ## Gotchas

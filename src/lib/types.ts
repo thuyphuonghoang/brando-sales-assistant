@@ -138,6 +138,8 @@ export interface OtaHint {
   rankOf?: number;
   rating?: number;
   snippet?: string;
+  /** Có giá trị = mới trùng tên, chưa chắc là cơ sở của khách; ghi lý do để sales kiểm tra. */
+  unsure?: string;
 }
 
 export interface OtaHints {
