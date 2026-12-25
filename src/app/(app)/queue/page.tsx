@@ -8,6 +8,7 @@ import { SERVICE_TEAM_LABELS, type ScanRequest } from "@/lib/types";
 import { useOpenQueue, useRecentQueue } from "@/hooks/scan-queue";
 import { useAuth } from "@/components/auth-provider";
 import { PageHeader } from "@/components/page-header";
+import { ScanRunPanel } from "@/components/scan/scan-run-panel";
 import { ScanStatusBadge, when } from "@/components/scan/scan-status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -161,6 +162,11 @@ function QueueRow({ r, index, runner, canStart }: { r: ScanRequest; index: numbe
         </div>
       </div>
       {r.kind === "question" && <p className="pl-8 text-sm">{r.question}</p>}
+      {mineToRun && r.kind === "scan" && (
+        <div className="pl-8">
+          <ScanRunPanel r={r} />
+        </div>
+      )}
       {mode && (
         <div className="space-y-2 pl-8">
           <Textarea

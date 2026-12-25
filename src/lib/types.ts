@@ -40,7 +40,7 @@ export function isApproved(u: Pick<AppUser, "approved">): boolean {
 }
 
 /** Nhãn nguồn bắt buộc cho mọi thông tin hiển thị. */
-export type SourceLabel = "Thu thập" | "AI nhận định" | "Sales nhập";
+export type SourceLabel = "Thu thập" | "AI nhận định" | "Sales nhập" | "Claude quét";
 
 export const SECTION_KEYS = [
   "company_info",
@@ -236,6 +236,8 @@ export interface Client {
   brandSignals?: BrandSignals | null;
   /** Team X: DR / backlink / traffic tự nhiên của website khách (DataForSEO). */
   seoMetrics?: SeoMetrics | null;
+  /** Kết quả người chạy cố định dán từ Claude in Chrome (Hàng chờ quét). Ưu tiên sau Sales nhập, trước số app tự đo. */
+  scan?: ScanResult | null;
   researchedAt?: number | null;
   createdAt: number;
   updatedAt: number;
@@ -275,6 +277,31 @@ export interface ScanRequest {
   note?: string | null;
 }
 
+/** Một chỉ số Claude đọc trên màn hình. raw giữ nguyên chữ (vd. "1,2K"); num là số đã đổi khi đọc được. */
+export interface ScanValue {
+  raw: string;
+  num?: number;
+  unit?: string;
+}
+
+/** Khối kết quả quét đã kiểm khuôn, lưu ở clients/{id}.scan. */
+export interface ScanResult {
+  /** Chỉ số theo mã tiêu chí Bộ chuẩn. */
+  values: Record<string, ScanValue>;
+  /** Mã Claude không đọc được, kèm lý do (vd. "Trang đòi đăng nhập"). */
+  unknown: Record<string, string>;
+  /** Nhận định ngắn của Claude, chỉ dùng số vừa đọc. */
+  summary: string;
+  problems: { problem: string; solution: string }[];
+  /** Điểm Claude ghi cần sale xác nhận (vd. chưa chắc đúng trang). */
+  needsConfirm: string[];
+  team: ServiceTeam;
+  requestId: string;
+  pastedAt: number;
+  pastedBy: string;
+  pastedByName: string;
+}
+
 // ---------- Catalog (cache từ Google Sheets) ----------
 export interface PriceItem {
   code: string;
@@ -312,7 +339,7 @@ export interface CriterionResult {
   /** Giá trị đo được hoặc sales nhập, dạng chữ để hiển thị. */
   value?: string;
   evidence: string;
-  source: "Thu thập" | "Sales nhập" | "Chưa có dữ liệu";
+  source: "Thu thập" | "Sales nhập" | "Claude quét" | "Chưa có dữ liệu";
   /** Tiêu chí phân loại (AREA…): nhóm app tự gợi ý khi sales chưa chọn. */
   category?: string;
   /** Gợi ý chưa đủ tin cậy để tự chấm (vd. số review Tripadvisor đọc từ Google) — sales xác nhận rồi nhập. */

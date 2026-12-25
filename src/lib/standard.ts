@@ -395,7 +395,33 @@ function autoValue(c: Criterion, client: Client): Auto | null {
   return mapsValue(c, client) ?? brandValue(c, client);
 }
 
-/** Chấm toàn bộ tiêu chí cho một khách. Giá trị sales nhập ưu tiên hơn số đo tự động. */
+/**
+ * Chỉ số người chạy cố định dán từ Claude in Chrome (client.scan). Ưu tiên sau Sales nhập, trước số app tự đo.
+ * Claude ghi không rõ thì trả null để app thử số tự đo; vẫn không có thì dòng "Chưa có dữ liệu" kèm lý do của Claude.
+ */
+function scanValue(c: Criterion, client: Client): Omit<CriterionResult, "code" | "channel" | "label" | "scored" | "hint"> | null {
+  const v = client.scan?.values?.[c.code];
+  if (!v) return null;
+  const evidence = `Claude quét trên màn hình${client.scan?.pastedAt ? ` ngày ${new Date(client.scan.pastedAt).toLocaleDateString("vi-VN")}` : ""}`;
+  const value = v.unit ? `${v.raw} ${v.unit}` : v.raw;
+  const word = LEVELS.find((l) => l.toLowerCase() === v.raw.trim().toLowerCase());
+  if (word) return { level: word, value, evidence, source: "Claude quét" };
+  const cat = categoryOptions(c).find((o) => o.toLowerCase() === v.raw.trim().toLowerCase());
+  if (cat) return { level: "Không rõ", value, evidence, source: "Claude quét", category: cat };
+  if (v.num != null && isNumeric(c)) {
+    const level = levelForNumber(c, v.num);
+    return {
+      level: level ?? "Không rõ",
+      value,
+      evidence: level ? evidence : `${evidence} — giá trị chưa thuộc mức nào trong Bộ chuẩn`,
+      source: "Claude quét",
+      num: v.num,
+    };
+  }
+  return { level: "Không rõ", value, evidence: `${evidence} — sales chọn mức`, source: "Claude quét", ...(v.num != null ? { num: v.num } : {}) };
+}
+
+/** Chấm toàn bộ tiêu chí cho một khách. Giá trị sales nhập ưu tiên nhất, rồi tới số Claude quét, rồi số app tự đo. */
 export function evaluateCriteria(criteria: Criterion[], client: Client): CriterionResult[] {
   const manual = client.business?.criteria ?? {};
   return criteria.map((c) => {
@@ -418,6 +444,9 @@ export function evaluateCriteria(criteria: Criterion[], client: Client): Criteri
       return { ...base, level: "Không rõ", value: typed, evidence: "Sales nhập", source: "Sales nhập" };
     }
 
+    const scanned = scanValue(c, client);
+    if (scanned) return { ...base, ...scanned };
+
     const auto = autoValue(c, client);
     if (auto) {
       let level = auto.level ?? "Không rõ";
@@ -430,6 +459,8 @@ export function evaluateCriteria(criteria: Criterion[], client: Client): Criteri
       if (auto.hint && !base.hint) Object.assign(base, { hint: auto.hint });
       return { ...base, level, value: auto.value, evidence, source: "Thu thập", ...(auto.category ? { category: auto.category } : {}), ...(auto.num != null ? { num: auto.num } : {}) };
     }
+    const why = client.scan?.unknown?.[c.code];
+    if (why) return { ...base, level: "Không rõ", evidence: `Claude không đọc được: ${why}`, source: "Chưa có dữ liệu" };
     return { ...base, level: "Không rõ", evidence: c.how ? `Chưa có dữ liệu (cần: ${c.how})` : "Chưa có dữ liệu", source: "Chưa có dữ liệu" };
   });
 }
