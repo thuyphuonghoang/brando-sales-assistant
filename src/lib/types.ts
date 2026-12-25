@@ -281,6 +281,10 @@ export interface ScanRequest {
 export interface ScanConfig {
   /** Nền tảng đang tạm ngừng sau khi bị chặn: mẫu lệnh dặn Claude không mở, chỉ số ghi không rõ. */
   pausedPlatforms: string[];
+  /** false = tắt nút "Thu thập dữ liệu" (Places, Serper, Outscraper, PageSpeed, DataForSEO, Gemini tra Google). Thiếu = bật. */
+  apiResearch?: boolean;
+  /** false = tắt "Tạo nhận định (AI)" bằng Gemini; dùng nhận định từ kết quả Claude quét. Thiếu = bật. */
+  geminiAssessment?: boolean;
   updatedAt?: number;
   updatedBy?: string;
 }

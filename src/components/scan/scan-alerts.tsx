@@ -82,9 +82,17 @@ export function ScanAlertCard() {
   );
 }
 
-/** Trang Quản trị: bật lại hoặc tạm ngừng từng nền tảng trong mẫu lệnh quét. */
+/** Trang Quản trị: bật lại hoặc tạm ngừng từng nền tảng trong mẫu lệnh quét; bật hoặc tắt cách cũ. */
 export function ScanPlatformsCard() {
-  const { pausedPlatforms } = useScanConfig();
+  const { pausedPlatforms, apiResearch, geminiAssessment } = useScanConfig();
+  const setLegacy = async (body: { apiResearch: boolean } | { geminiAssessment: boolean }, what: string, on: boolean) => {
+    try {
+      await api("/api/admin/scan-config", "POST", body);
+      toast.success(`${on ? "Đã bật" : "Đã tắt"} ${what}`);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
   const set = async (platform: string, paused: boolean) => {
     try {
       await api("/api/admin/scan-config", "POST", { platform, paused });
@@ -102,13 +110,37 @@ export function ScanPlatformsCard() {
           PC trước khi bật lại.
         </CardDescription>
       </CardHeader>
-      <CardContent className="grid gap-2 text-sm sm:grid-cols-2">
-        {SCAN_PLATFORMS.map((p) => (
-          <label key={p.key} className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2">
-            <span>{p.label}</span>
-            <Switch checked={!pausedPlatforms.includes(p.key)} aria-label={`Quét ${p.label}`} onCheckedChange={(v) => set(p.key, !v)} />
+      <CardContent className="space-y-4 text-sm">
+        <div className="grid gap-2 sm:grid-cols-2">
+          {SCAN_PLATFORMS.map((p) => (
+            <label key={p.key} className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2">
+              <span>{p.label}</span>
+              <Switch checked={!pausedPlatforms.includes(p.key)} aria-label={`Quét ${p.label}`} onCheckedChange={(v) => set(p.key, !v)} />
+            </label>
+          ))}
+        </div>
+        <div className="space-y-2" data-testid="legacy-switches">
+          <div className="font-medium">Cách cũ</div>
+          <p className="text-xs text-muted-foreground">
+            Giữ bật cho tới khi chạy thử 20 khách bằng Claude quét đạt 90 đến 95% so với sale làm tay. Tắt thì app không gọi các API tính phí nữa; dữ liệu cũ vẫn giữ.
+          </p>
+          <label className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2">
+            <span>Thu thập dữ liệu bằng API (Places, Serper, Outscraper, PageSpeed, DataForSEO, Gemini tra Google)</span>
+            <Switch
+              checked={apiResearch !== false}
+              aria-label="Thu thập dữ liệu bằng API"
+              onCheckedChange={(v) => setLegacy({ apiResearch: !!v }, "thu thập bằng API", !!v)}
+            />
           </label>
-        ))}
+          <label className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2">
+            <span>Tạo nhận định bằng Gemini</span>
+            <Switch
+              checked={geminiAssessment !== false}
+              aria-label="Tạo nhận định bằng Gemini"
+              onCheckedChange={(v) => setLegacy({ geminiAssessment: !!v }, "nhận định bằng Gemini", !!v)}
+            />
+          </label>
+        </div>
       </CardContent>
     </Card>
   );

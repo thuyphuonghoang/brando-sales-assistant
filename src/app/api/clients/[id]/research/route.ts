@@ -1,4 +1,4 @@
-import { loadClientFor, requireUser } from "@/server/auth";
+import { HttpError, loadClientFor, requireUser } from "@/server/auth";
 import { adminDb } from "@/server/firebase-admin";
 import { ConfigError } from "@/server/google";
 import { findOnMapsViaGemini } from "@/server/google/maps-gemini";
@@ -12,6 +12,7 @@ import { researchOnGoogle } from "@/server/google/web-search";
 import { handle } from "@/server/http";
 import { logActivity } from "@/server/mail";
 import { auditWebsite } from "@/server/website";
+import { loadScanConfig } from "@/server/scan";
 
 export const maxDuration = 60;
 
@@ -22,6 +23,9 @@ export const POST = handle(async (_req: Request, ctx: RouteContext<"/api/clients
   const user = await requireUser();
   const { id } = await ctx.params;
   const client = await loadClientFor(user, id);
+  if ((await loadScanConfig()).apiResearch === false) {
+    throw new HttpError(409, "Thu thập tự động bằng API đã tắt ở trang Quản trị. Gửi yêu cầu quét các kênh bằng Claude ở đầu tab Research.");
+  }
 
   const maps = (async () => {
     try {
