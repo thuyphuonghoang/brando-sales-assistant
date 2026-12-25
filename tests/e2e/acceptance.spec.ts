@@ -317,6 +317,9 @@ test("9. Sales chọn Team X sau đăng nhập → thấy tiêu chí, case, gói
   await expect(page.getByTestId("criterion-WEB-POSTS")).toContainText("37 bài");
   await expect(page.getByTestId("level-PRESS-BIG")).toHaveText("Trung bình");
   await expect(page.getByTestId("level-ENTITY")).toHaveText("Yếu");
+  // Bài trùng tên nhưng chưa chắc của khách: cảnh báo sales, không tính vào số bài.
+  await expect(page.getByTestId("brand-check")).toContainText("1 kết quả chưa chắc của khách");
+  await expect(page.getByTestId("criterion-PRESS-BIG")).toContainText("app chưa tính");
   // DR và traffic tự điền từ DataForSEO (mock: điểm 8/100, 500 traffic) → không phải tra Ahrefs.
   await expect(page.getByTestId("level-SEO-DR")).toHaveText("Yếu");
   await expect(page.getByTestId("level-SEO-TRAFFIC")).toHaveText("Yếu");

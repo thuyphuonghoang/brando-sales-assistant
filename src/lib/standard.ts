@@ -6,7 +6,7 @@ import { describeHint } from "./ota-hints";
 import { lowShare, pct, replyShare } from "./outscraper";
 import { defaultSpeedLevel, formatLcp } from "./pagespeed";
 import { missingGroups } from "./photo-audit";
-import { localNeed } from "./brand-signals";
+import { localNeed, type UnsureHit } from "./brand-signals";
 import { seoNumber } from "./seo-metrics";
 import { slugify } from "./sheets-parse";
 import type { CaseDef, CaseMatch, CaseSuggestion, Client, Criterion, CriterionLevel, CriterionResult } from "./types";
@@ -175,13 +175,19 @@ function brandValue(c: Criterion, client: Client): Auto | null {
   const b = client.brandSignals;
   const list = (hits: { title: string; source: string }[]) => hits.slice(0, 3).map((h) => `${h.source}: ${h.title}`).join(" · ");
   const pressNum = (code: string) => (code === "PRESS-BIG" ? b?.pressBig.length : code === "PRESS-LOCAL" ? b?.pressLocal.length : undefined);
+  const waiting = (kind: UnsureHit["kind"]) => b?.unsure?.filter((u) => u.kind === kind).length ?? 0;
+  const askSales = (n: number, what: string) => `⚠️ ${n} ${what} trùng tên nhưng chưa chắc của khách, app chưa tính — mở mục “Cần xác nhận đúng thương hiệu” để kiểm tra`;
   switch (c.code) {
     case "PRESS-BIG":
     case "PRESS-LOCAL": {
       if (!b || b.error) return null;
       const hits = c.code === "PRESS-BIG" ? b.pressBig : b.pressLocal;
+      const n = waiting(c.code === "PRESS-BIG" ? "big" : "local");
+      // Tính cả bài chưa chắc mà mức vẫn vậy thì chấm được; khác mức thì để sales xác nhận, không tự chấm.
+      const settled = !n || levelForNumber(c, hits.length) === levelForNumber(c, hits.length + n);
       return {
-        num: hits.length,
+        ...(settled ? { num: hits.length } : {}),
+        ...(n ? { hint: askSales(n, "bài") } : {}),
         value: `${hits.length} bài${hits.length ? ` — ${list(hits)}` : ""}`,
         evidence: `Google News tìm "${b.query}" (số tối thiểu, sales sửa nếu khách cho biết thêm)`,
       };
@@ -195,15 +201,18 @@ function brandValue(c: Criterion, client: Client): Auto | null {
     case "ENTITY": {
       if (!b || b.error) return null;
       const n = b.socialProfiles.length;
+      const w = waiting("social");
       const sites = [...new Set(b.socialProfiles.map((p) => p.site))].join(", ");
-      return n < 5
+      return n + w < 5
         ? { level: "Yếu", value: `${n} hồ sơ trong 20 kết quả Google${sites ? ` (${sites})` : ""}`, evidence: "Tìm đúng tên thương hiệu trên Google: rất ít hồ sơ mạng xã hội, gần như chắc dưới 100 entity" }
-        : { value: `${n} hồ sơ trong 20 kết quả Google (${sites})`, evidence: "Tìm đúng tên thương hiệu trên Google", hint: "Có thể đã làm entity — sales kiểm tra số entity thực tế rồi chọn mức" };
+        : { value: `${n} hồ sơ trong 20 kết quả Google${sites ? ` (${sites})` : ""}`, evidence: "Tìm đúng tên thương hiệu trên Google", hint: w ? askSales(w, "hồ sơ") : "Có thể đã làm entity — sales kiểm tra số entity thực tế rồi chọn mức" };
     }
     case "COMP-PRESS": {
       if (!b || b.error || b.competitorPress == null) return null;
       const opts = categoryOptions(c);
       const has = b.competitorPress.length > 0;
+      const w = waiting("competitor");
+      if (!has && w) return { value: `Chưa rõ: ${w} bài trùng tên đối thủ`, evidence: "Google News 6 tháng gần đây", hint: askSales(w, "bài") };
       const cat = opts.find((o) => slugify(o) === (has ? "co" : "khong"));
       return cat
         ? {
@@ -217,7 +226,12 @@ function brandValue(c: Criterion, client: Client): Auto | null {
       const big = numberOf("PRESS-BIG", client, pressNum);
       const local = numberOf("PRESS-LOCAL", client, pressNum);
       if (big == null && local == null) return null;
+      // Còn bài chưa xác nhận có thể đổi kết quả thì chưa gợi ý ngân sách.
+      const typedPress = (code: string) => !!client.business?.criteria?.[code]?.trim();
+      const maxBig = (big ?? 0) + (typedPress("PRESS-BIG") ? 0 : waiting("big"));
+      const maxLocal = (local ?? 0) + (typedPress("PRESS-LOCAL") ? 0 : waiting("local"));
       const yes = (big ?? 0) > 3 || (local ?? 0) > 10;
+      if (!yes && (maxBig > 3 || maxLocal > 10)) return { value: "Chưa rõ", evidence: `Mới chắc ${big ?? 0} bài báo lớn, ${local ?? 0} bài báo tỉnh`, hint: askSales(waiting("big") + waiting("local"), "bài") };
       const opts = categoryOptions(c);
       const cat = opts.find((o) => slugify(o).startsWith(yes ? "co" : "chua"));
       return cat ? { category: cat, value: `Gợi ý: ${cat}`, evidence: `Tính từ ${big ?? "?"} bài báo lớn, ${local ?? "?"} bài báo tỉnh / linkdo (có ngân sách khi trên 3 báo lớn hoặc trên 10 báo tỉnh)` } : null;

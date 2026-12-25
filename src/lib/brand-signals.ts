@@ -1,5 +1,7 @@
 // Tín hiệu thương hiệu cho Team X từ kết quả Google (Serper): bài báo lớn / báo tỉnh, báo của đối thủ,
 // hồ sơ mạng xã hội (entity) và nhu cầu khách local. Thuần logic, phần gọi Serper ở src/server/google/serper.ts.
+// Chỉ kết quả khớp đúng khách (brand-match.ts) mới được đếm; trùng tên mà chưa chắc thì để riêng cho sales xác nhận.
+import { matchBrand, type BrandIdentity } from "./brand-match";
 import { slugify } from "./sheets-parse";
 import type { PlaceInfo } from "./types";
 
@@ -8,6 +10,15 @@ export interface PressHit {
   url: string;
   source: string;
   date?: string;
+}
+
+/** Kết quả trùng tên nhưng chưa chắc là của khách, kèm điều sales cần kiểm tra. */
+export interface UnsureHit {
+  kind: "big" | "local" | "social" | "competitor";
+  title: string;
+  url: string;
+  source: string;
+  reason: string;
 }
 
 export interface BrandSignals {
@@ -19,6 +30,8 @@ export interface BrandSignals {
   socialProfiles: { site: string; url: string }[];
   /** Bài báo 6 tháng gần đây nhắc tới đối thủ gần (lấy từ danh sách đối thủ trên Maps). null = không có đối thủ để tìm. */
   competitorPress: (PressHit & { competitor: string })[] | null;
+  /** Chưa chắc đúng thương hiệu, không tính vào các số trên. Thiếu trường = dữ liệu quét trước khi có bộ lọc. */
+  unsure?: UnsureHit[];
   checkedAt: number;
   error?: string;
 }
@@ -81,57 +94,60 @@ export function socialSite(url: string): string | null {
   return SOCIAL_SITES.find(([, re]) => re.test(h))?.[0] ?? null;
 }
 
-/** Tên thương hiệu có trong đoạn chữ (bỏ dấu, không phân biệt hoa thường). */
-export function mentions(text: string, brand: string): boolean {
-  const b = slugify(brand);
-  return !!b && slugify(text).includes(b);
-}
-
 export type NewsItem = { title?: string; link?: string; snippet?: string; date?: string; source?: string };
 export type OrganicItem = { title?: string; link?: string; snippet?: string };
 
 const toHit = (n: NewsItem): PressHit => ({ title: n.title ?? "", url: n.link ?? "", source: n.source || host(n.link ?? ""), ...(n.date ? { date: n.date } : {}) });
 
-/** Chia bài báo có nhắc đúng tên thương hiệu thành báo lớn / báo tỉnh, bỏ trùng link. */
-export function classifyPress(news: NewsItem[], brand: string): { big: PressHit[]; local: PressHit[] } {
+/** Chia bài báo đúng thương hiệu của khách thành báo lớn / báo tỉnh, bỏ trùng link. Bài chưa chắc để ở `unsure`. */
+export function classifyPress(news: NewsItem[], brand: BrandIdentity): { big: PressHit[]; local: PressHit[]; unsure: UnsureHit[] } {
   const seen = new Set<string>();
-  const big: PressHit[] = [];
-  const local: PressHit[] = [];
+  const out = { big: [] as PressHit[], local: [] as PressHit[], unsure: [] as UnsureHit[] };
   for (const n of news) {
-    if (!n.link || seen.has(n.link) || !mentions(`${n.title ?? ""} ${n.snippet ?? ""}`, brand)) continue;
+    if (!n.link || seen.has(n.link)) continue;
     seen.add(n.link);
-    const t = pressTier(n.link);
-    if (t === "big") big.push(toHit(n));
-    else if (t === "local") local.push(toHit(n));
+    const tier = pressTier(n.link);
+    const m = matchBrand(`${n.title ?? ""} . ${n.snippet ?? ""}`, n.link, brand);
+    if (!tier || m.status === "other") continue;
+    const hit = toHit(n);
+    if (m.status === "match") out[tier].push(hit);
+    else out.unsure.push({ kind: tier, title: hit.title, url: hit.url, source: hit.source, reason: m.reason });
   }
-  return { big, local };
+  return out;
 }
 
-/** Hồ sơ mạng xã hội trong kết quả tìm tên thương hiệu (mỗi link một hồ sơ; tiêu đề hoặc link phải có tên). */
-export function socialProfiles(organic: OrganicItem[], brand: string): { site: string; url: string }[] {
+/** Hồ sơ mạng xã hội trong kết quả tìm tên thương hiệu (mỗi link một hồ sơ). */
+export function socialProfiles(organic: OrganicItem[], brand: BrandIdentity): { profiles: { site: string; url: string }[]; unsure: UnsureHit[] } {
   const seen = new Set<string>();
-  const out: { site: string; url: string }[] = [];
+  const profiles: { site: string; url: string }[] = [];
+  const unsure: UnsureHit[] = [];
   for (const o of organic) {
     const site = o.link ? socialSite(o.link) : null;
     if (!site || !o.link || seen.has(o.link)) continue;
-    if (!mentions(`${o.title ?? ""} ${o.link}`, brand) && !mentions(o.link.replace(/[-_.]/g, " "), brand.replace(/\s+/g, ""))) continue;
     seen.add(o.link);
-    out.push({ site, url: o.link });
+    const m = matchBrand(`${o.title ?? ""} . ${o.snippet ?? ""}`, o.link, brand);
+    if (m.status === "match") profiles.push({ site, url: o.link });
+    else if (m.status === "unsure") unsure.push({ kind: "social", title: o.title ?? o.link, url: o.link, source: site, reason: m.reason });
   }
-  return out;
+  return { profiles, unsure };
 }
 
-/** Bài báo nhắc tới đối thủ (khớp tên đối thủ trong tiêu đề hoặc đoạn trích). */
-export function competitorPress(news: NewsItem[], competitors: string[]): (PressHit & { competitor: string })[] {
+/** Bài báo nhắc đúng đối thủ (cũng phải khớp địa chỉ / điện thoại của đối thủ, không chỉ trùng tên). */
+export function competitorPress(news: NewsItem[], competitors: BrandIdentity[]): { hits: (PressHit & { competitor: string })[]; unsure: UnsureHit[] } {
   const seen = new Set<string>();
-  const out: (PressHit & { competitor: string })[] = [];
+  const hits: (PressHit & { competitor: string })[] = [];
+  const unsure: UnsureHit[] = [];
   for (const n of news) {
-    const who = competitors.find((c) => mentions(`${n.title ?? ""} ${n.snippet ?? ""}`, c));
-    if (!who || !n.link || seen.has(n.link)) continue;
+    if (!n.link || seen.has(n.link)) continue;
+    const found = competitors.map((c) => ({ name: c.names[0], m: matchBrand(`${n.title ?? ""} . ${n.snippet ?? ""}`, n.link, c) })).filter((x) => x.m.status !== "other");
+    if (!found.length) continue;
     seen.add(n.link);
-    out.push({ ...toHit(n), competitor: who });
+    const sure = found.find((x) => x.m.status === "match");
+    const hit = toHit(n);
+    if (sure) hits.push({ ...hit, competitor: sure.name });
+    else unsure.push({ kind: "competitor", title: hit.title, url: hit.url, source: hit.source, reason: `Đối thủ ${found[0].name}: ${found[0].m.reason}` });
   }
-  return out;
+  return { hits, unsure };
 }
 
 /** Ngành cần khách tới tận nơi (dịch vụ dùng tại chỗ) — đoán từ loại hình trên Google Maps. */

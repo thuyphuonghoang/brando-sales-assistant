@@ -146,8 +146,8 @@ describe("Gợi ý Tripadvisor / OTA", () => {
     expect(titleMatches("PHO THIN, Hanoi - Restaurant Reviews - Tripadvisor", "Nhà hàng Phở Thìn")).toBe(true);
     expect(titleMatches("Restaurant Reviews - Tripadvisor", "Nhà hàng Phở Thìn", "https://www.tripadvisor.com/Restaurant_Review-g293924-d1-Reviews-Pho_Thin-Hanoi.html")).toBe(true);
     expect(titleMatches("Phở Lý Quốc Sư - Tripadvisor", "Nhà hàng Phở Thìn")).toBe(false);
-    expect(hintFor("tripadvisor", [{ title: "PHO THIN, Hanoi - Tripadvisor", link: "https://www.tripadvisor.com/x" }], ["Phở Thìn", "Phở Thìn Lò Đúc"]).found).toBe(true);
-    const h = hintFor("tripadvisor", [{ title: "Quán Ngon Bùi Viện - Tripadvisor", link: "https://www.tripadvisor.com.vn/Restaurant_Review-x", snippet: "#12 trên 345 · 80 đánh giá" }], "Quán Ngon Bùi Viện");
+    expect(hintFor("tripadvisor", [{ title: "PHO THIN, Hanoi - Tripadvisor", link: "https://www.tripadvisor.com/x" }], { names: ["Phở Thìn", "Phở Thìn Lò Đúc"] }).found).toBe(true);
+    const h = hintFor("tripadvisor", [{ title: "Quán Ngon Bùi Viện - Tripadvisor", link: "https://www.tripadvisor.com.vn/Restaurant_Review-x", snippet: "#12 trên 345 · 80 đánh giá" }], { names: ["Quán Ngon Bùi Viện"] });
     expect(h).toMatchObject({ found: true, rank: 12, reviews: 80 });
     const r = evaluateCriteria(criteria, client({ otaHints: { tripadvisor: h, checkedAt: 0 } }));
     const trip = r.find((x) => x.code === "TRIP-REV")!;
