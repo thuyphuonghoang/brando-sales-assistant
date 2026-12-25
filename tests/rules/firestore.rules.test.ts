@@ -146,3 +146,14 @@ describe("hàng chờ quét", () => {
     await assertFails(addDoc(collection(as("admin", "admin@brando.vn"), "scanQueue"), { status: "waiting" }));
   });
 });
+
+describe("công tắc hàng chờ quét", () => {
+  it("tài khoản đã duyệt đọc được config/scan, không ai ghi được từ trình duyệt", async () => {
+    await assertSucceeds(getDoc(doc(as("sales1", "sales1@brando.vn"), "config", "scan")));
+    await assertFails(getDoc(doc(as("pending", "moi@gmail.com"), "config", "scan")));
+    await assertFails(setDoc(doc(as("admin", "admin@brando.vn"), "config", "scan"), { pausedPlatforms: [] }));
+  });
+  it("nhật ký cảnh báo chỉ server đọc và ghi", async () => {
+    await assertFails(getDocs(collection(as("admin", "admin@brando.vn"), "scanAlerts")));
+  });
+});

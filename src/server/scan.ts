@@ -1,6 +1,6 @@
 import "server-only";
 import { canRun } from "@/lib/scan-queue";
-import type { AppUser, Client, ScanRequest } from "@/lib/types";
+import type { AppUser, Client, ScanConfig, ScanRequest } from "@/lib/types";
 import { HttpError } from "./auth";
 import { adminDb } from "./firebase-admin";
 
@@ -19,4 +19,20 @@ export async function loadRunningScan(user: AppUser, rid: string): Promise<{ req
   const c = await db.collection("clients").doc(request.clientId).get();
   if (!c.exists) throw new HttpError(404, "Hồ sơ khách đã bị xoá");
   return { request, client: { ...(c.data() as Client), id: c.id } };
+}
+
+/** Công tắc của Hàng chờ quét. Chưa có document thì không nền tảng nào tạm ngừng. */
+export async function loadScanConfig(): Promise<ScanConfig> {
+  const snap = await adminDb().collection("config").doc("scan").get();
+  const d = (snap.data() ?? {}) as Partial<ScanConfig>;
+  return { ...d, pausedPlatforms: d.pausedPlatforms ?? [] };
+}
+
+/** Email của admin đang hoạt động: nơi nhận cảnh báo từ người chạy. */
+export async function adminRecipients(): Promise<string[]> {
+  const snap = await adminDb().collection("users").where("role", "==", "admin").get();
+  return snap.docs
+    .map((d) => d.data() as AppUser)
+    .filter((u) => u.active && u.approved !== false && u.email)
+    .map((u) => u.email);
 }

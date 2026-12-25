@@ -105,6 +105,13 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Công tắc của Hàng chờ quét (config/scan): mọi tài khoản đã duyệt đọc được, chỉ server ghi.
+    match /config/{doc} {
+      allow read: if active();
+      allow write: if false;
+    }
+    match /scanAlerts/{id} { allow read, write: if false; }
+
     match /mail/{id} { allow read, write: if false; }
     match /usage/{id} { allow read, write: if false; }
     match /_mock/{path=**} { allow read, write: if false; }

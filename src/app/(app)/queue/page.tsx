@@ -8,6 +8,7 @@ import { SERVICE_TEAM_LABELS, type ScanRequest } from "@/lib/types";
 import { useOpenQueue, useRecentQueue } from "@/hooks/scan-queue";
 import { useAuth } from "@/components/auth-provider";
 import { PageHeader } from "@/components/page-header";
+import { ScanAlertCard } from "@/components/scan/scan-alerts";
 import { ScanRunPanel } from "@/components/scan/scan-run-panel";
 import { ScanStatusBadge, when } from "@/components/scan/scan-status";
 import { Button } from "@/components/ui/button";
@@ -63,6 +64,8 @@ export default function QueuePage() {
           )}
         </CardContent>
       </Card>
+
+      {runner && <ScanAlertCard />}
 
       <Card>
         <CardHeader>
