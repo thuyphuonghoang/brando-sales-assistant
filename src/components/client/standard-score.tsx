@@ -55,7 +55,7 @@ function CriterionInput({ client, c, r }: { client: Client; c: Criterion; r: Cri
         min={0}
         className="h-7 text-xs"
         aria-label={`Số liệu ${c.label}`}
-        placeholder={r.source === "Thu thập" ? "Tự đo" : "Nhập số"}
+        placeholder={r.source === "Thu thập" || r.source === "Claude quét" ? "Đã đo" : "Nhập số"}
         defaultValue={current}
         onBlur={(e) => e.target.value !== current && store(e.target.value)}
       />
@@ -65,7 +65,7 @@ function CriterionInput({ client, c, r }: { client: Client; c: Criterion; r: Cri
   if (!opts.length) return null;
   return (
     <select className={cls} aria-label={`Mức ${c.label}`} value={current} onChange={(e) => store(e.target.value)}>
-      <option value="">{r.source === "Thu thập" ? "Tự đo" : "Chọn mức…"}</option>
+      <option value="">{r.source === "Thu thập" || r.source === "Claude quét" ? "Đã đo" : "Chọn mức…"}</option>
       {opts.map((o) => (
         <option key={o.level} value={o.level}>
           {o.level}: {o.text}
@@ -151,7 +151,7 @@ export function StandardScoreCard({ client }: { client: Client }) {
   // Mục app đã tự đo (và sales chưa sửa) gom vào phần thu gọn, để sales chỉ thấy những ô thật sự phải nhập.
   const isAuto = (c: Criterion) => {
     const r = byCode.get(c.code)!;
-    if (r.source !== "Thu thập" || r.hint) return false;
+    if ((r.source !== "Thu thập" && r.source !== "Claude quét") || r.hint) return false;
     // Gợi ý phân loại cần sales chọn để xác nhận (khu vực, ngành local…) vẫn để ở phần cần nhập.
     if (r.category) return !/xác nhận/.test(r.evidence);
     return r.level !== "Không rõ";
@@ -170,6 +170,7 @@ export function StandardScoreCard({ client }: { client: Client }) {
             {r.value ? `${r.value} · ` : ""}
             {r.evidence}
             {r.scored === false && " · không tính điểm"}
+            {r.source === "Claude quét" && <SourceBadge source="Claude quét" className="ml-1 align-middle" />}
           </div>
           {r.hint && (
             <div className="text-xs text-primary" data-testid={`hint-${c.code}`}>
@@ -244,7 +245,7 @@ export function StandardScoreCard({ client }: { client: Client }) {
         {autoRows.length > 0 && (
           <details className="rounded-lg border px-3" data-testid="criteria-auto">
             <summary className="cursor-pointer py-2 text-sm font-medium">
-              App đã tự đo {autoRows.length} chỉ số, không cần nhập (bấm để xem hoặc sửa)
+              Đã đo {autoRows.length} chỉ số (app tự đo hoặc Claude quét), không cần nhập (bấm để xem hoặc sửa)
             </summary>
             <div className="divide-y">{autoRows.map(row)}</div>
           </details>

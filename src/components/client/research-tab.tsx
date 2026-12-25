@@ -9,6 +9,7 @@ import { EditableField } from "@/components/editable-field";
 import { SourceBadge } from "@/components/source-badge";
 import { StandardScoreCard } from "./standard-score";
 import { ScanRequestCard } from "@/components/scan/scan-request-card";
+import { ScanResultCard } from "@/components/scan/scan-result-card";
 import { WebsiteCard } from "./website-card";
 import { WebResearchCard } from "./web-research-card";
 import { Button } from "@/components/ui/button";
@@ -144,6 +145,7 @@ export function ResearchTab({ client, locks }: { client: Client; locks: Record<s
   return (
     <div className="space-y-4">
       <ScanRequestCard client={client} />
+      <ScanResultCard client={client} />
 
       <Card>
         <CardHeader>
