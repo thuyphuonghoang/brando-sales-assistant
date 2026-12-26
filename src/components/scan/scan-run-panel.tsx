@@ -23,7 +23,7 @@ export function ScanRunPanel({ r }: { r: ScanRequest }) {
   const copy = async () => {
     setBusy(true);
     try {
-      const res = await fetch(`/api/scan-queue/${r.id}/prompt`);
+      const res = await fetch(`/api/scan-queue/${r.id}/prompt`, { method: "POST" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `Lỗi ${res.status}`);
       setPrompt(data.prompt);

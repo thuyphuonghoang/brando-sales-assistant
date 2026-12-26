@@ -30,6 +30,16 @@ export function useRecentQueue(): ScanRequest[] {
   ).data;
 }
 
+/** Yêu cầu quét gần đây của mọi khách, cho trang Luồng dữ liệu của admin. */
+export function useFlowQueue(): { data: ScanRequest[]; loading: boolean; error: string | null } {
+  const { user } = useAuth();
+  const ok = useOk() && user?.role === "admin";
+  return useQuery<ScanRequest>(
+    ok ? () => query(collection(firebase().db, "scanQueue"), orderBy("createdAt", "desc"), limit(500)) : null,
+    ok ? "scanQueue:flow" : "none",
+  );
+}
+
 /** Mọi yêu cầu của một khách, mới nhất trước. */
 export function useClientQueue(clientId: string): ScanRequest[] {
   const ok = useOk();

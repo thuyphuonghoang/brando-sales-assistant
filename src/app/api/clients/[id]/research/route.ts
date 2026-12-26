@@ -1,4 +1,4 @@
-import { HttpError, loadClientFor, requireUser } from "@/server/auth";
+import { HttpError, loadClientFor, loadClientTeam, requireUser } from "@/server/auth";
 import { adminDb } from "@/server/firebase-admin";
 import { ConfigError } from "@/server/google";
 import { findOnMapsViaGemini } from "@/server/google/maps-gemini";
@@ -45,8 +45,8 @@ export const POST = handle(async (_req: Request, ctx: RouteContext<"/api/clients
     }
   })();
   // Sau khi có địa điểm: Outscraper (xác minh, phân bố sao, bài viết, phản hồi review), phân loại ảnh, gợi ý Trip/OTA.
-  // Sales Team X: thêm tìm báo chí, hồ sơ mạng xã hội, báo của đối thủ (Serper). Sales Agency không tốn lượt này.
-  const teamX = user.serviceTeam === "x";
+  // Khách của Team X: thêm tìm báo chí, hồ sơ mạng xã hội, báo của đối thủ (Serper). Khách Agency không tốn lượt này.
+  const teamX = (await loadClientTeam(client, user)) === "x";
   const extras = maps.then(async ({ place, competitors }) => {
     const city = place?.address?.split(",").map((x) => x.trim()).filter(Boolean).at(-2);
     // Team X: DR, backlink, traffic tự nhiên của website (DataForSEO) thay cho tra tay Ahrefs / Semrush.

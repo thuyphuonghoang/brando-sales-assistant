@@ -96,6 +96,8 @@ service cloud.firestore {
         allow read: if canAccess(clientData(cid));
         allow write: if false;
       }
+      // Khối gốc người chạy dán: chỉ admin xem, qua /api/admin/flow.
+      match /scanRuns/{id} { allow read, write: if false; }
     }
 
     // Hàng chờ quét: mọi tài khoản đã duyệt đọc được (để thấy số thứ tự; chỉ có tên khách, người gửi, trạng thái

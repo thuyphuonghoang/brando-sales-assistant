@@ -261,7 +261,7 @@ export interface ScanRequest {
   kind: ScanKind;
   clientId: string;
   clientName: string;
-  /** Team dịch vụ của sale gửi yêu cầu: quyết định checklist tiêu chí trong mẫu lệnh. */
+  /** Team dịch vụ của khách (theo người phụ trách) lúc gửi: quyết định checklist tiêu chí trong mẫu lệnh. */
   serviceTeam: ServiceTeam;
   question?: string;
   answer?: string;
@@ -273,8 +273,11 @@ export interface ScanRequest {
   finishedAt?: number | null;
   runnerId?: string | null;
   runnerName?: string | null;
-  /** Lý do không quét được, hoặc ghi chú của người chạy. */
+  /** Lý do không quét được, hoặc cảnh báo của khối kết quả lúc lưu. */
   note?: string | null;
+  /** Lúc người chạy bấm "Sao chép lệnh cho Claude" gần nhất, và các nền tảng lệnh đó dặn không mở. */
+  promptCopiedAt?: number | null;
+  promptPaused?: string[] | null;
 }
 
 /** config/scan: công tắc của Hàng chờ quét, chỉ admin đổi (qua server). */

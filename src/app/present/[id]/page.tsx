@@ -1,8 +1,9 @@
 import { redirect, notFound } from "next/navigation";
 import { toPresentation } from "@/lib/present";
 import { isApproved, type AssessmentDoc } from "@/lib/types";
-import { getSessionUser, HttpError, loadClientFor } from "@/server/auth";
+import { getSessionUser, HttpError, loadClientFor, loadClientTeam } from "@/server/auth";
 import { adminDb } from "@/server/firebase-admin";
+import { loadCatalog } from "@/server/google/sheets";
 import { PresentMeetingForm } from "./meeting-form";
 
 // Chế độ trình bày cho khách. Render hoàn toàn ở server và CHỈ dùng dữ liệu đã qua toPresentation()
@@ -20,7 +21,11 @@ export default async function PresentPage({ params }: PageProps<"/present/[id]">
     throw e;
   }
   const snap = await adminDb().collection("clients").doc(id).collection("assessment").doc("current").get();
-  const data = toPresentation(client, snap.exists ? (snap.data() as AssessmentDoc) : null);
+  const assessment = snap.exists ? (snap.data() as AssessmentDoc) : null;
+  // Chưa có nhận định Gemini thì lấy điểm và vấn đề từ kết quả Claude quét, chấm theo team của khách.
+  const catalog = !assessment && client.scan ? await loadCatalog(await loadClientTeam(client, user)) : undefined;
+  const data = toPresentation(client, assessment, catalog);
+  const hasComparison = !!data.place || data.competitors.length > 0 || data.competitorComparison !== "Không rõ";
 
   const resultColor = (r: string) =>
     r === "Đạt" ? "bg-emerald-100 text-emerald-800" : r === "Chưa đạt" ? "bg-red-100 text-red-800" : "bg-neutral-100 text-neutral-600";
@@ -56,63 +61,69 @@ export default async function PresentPage({ params }: PageProps<"/present/[id]">
         </div>
       </section>
 
-      <section>
-        <h2 className="mb-3 text-xl font-semibold">So sánh với đối thủ trong khu vực</h2>
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-sm">
-            <thead>
-              <tr className="border-b text-left text-neutral-500">
-                <th className="p-2">Doanh nghiệp</th>
-                <th className="p-2">Điểm sao</th>
-                <th className="p-2">Số đánh giá</th>
-                <th className="p-2">Ảnh</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.place && (
-                <tr className="border-b bg-[#fff0e6] font-medium">
-                  <td className="p-2">{data.clientName}</td>
-                  <td className="p-2">{data.place.rating ?? "Không rõ"}</td>
-                  <td className="p-2">{data.place.reviewCount ?? "Không rõ"}</td>
-                  <td className="p-2">{data.place.photoCount != null ? (data.place.photoCount >= 10 ? "≥ 10" : data.place.photoCount) : "Không rõ"}</td>
+      {hasComparison && (
+        <section>
+          <h2 className="mb-3 text-xl font-semibold">So sánh với đối thủ trong khu vực</h2>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-sm">
+              <thead>
+                <tr className="border-b text-left text-neutral-500">
+                  <th className="p-2">Doanh nghiệp</th>
+                  <th className="p-2">Điểm sao</th>
+                  <th className="p-2">Số đánh giá</th>
+                  <th className="p-2">Ảnh</th>
                 </tr>
-              )}
-              {data.competitors.map((c) => (
-                <tr key={c.name} className="border-b">
-                  <td className="p-2">{c.name}</td>
-                  <td className="p-2">{c.rating ?? "Không rõ"}</td>
-                  <td className="p-2">{c.reviewCount ?? "Không rõ"}</td>
-                  <td className="p-2">{c.photoCount != null ? (c.photoCount >= 10 ? "≥ 10" : c.photoCount) : "Không rõ"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p className="mt-3 text-neutral-700">{data.competitorComparison}</p>
-        <p className="mt-1 text-xs text-neutral-400">Nguồn: Google Maps (Google Places API)</p>
-      </section>
+              </thead>
+              <tbody>
+                {data.place && (
+                  <tr className="border-b bg-[#fff0e6] font-medium">
+                    <td className="p-2">{data.clientName}</td>
+                    <td className="p-2">{data.place.rating ?? "Không rõ"}</td>
+                    <td className="p-2">{data.place.reviewCount ?? "Không rõ"}</td>
+                    <td className="p-2">{data.place.photoCount != null ? (data.place.photoCount >= 10 ? "≥ 10" : data.place.photoCount) : "Không rõ"}</td>
+                  </tr>
+                )}
+                {data.competitors.map((c) => (
+                  <tr key={c.name} className="border-b">
+                    <td className="p-2">{c.name}</td>
+                    <td className="p-2">{c.rating ?? "Không rõ"}</td>
+                    <td className="p-2">{c.reviewCount ?? "Không rõ"}</td>
+                    <td className="p-2">{c.photoCount != null ? (c.photoCount >= 10 ? "≥ 10" : c.photoCount) : "Không rõ"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-neutral-700">{data.competitorComparison}</p>
+          <p className="mt-1 text-xs text-neutral-400">Nguồn: Google Maps (Google Places API)</p>
+        </section>
+      )}
 
-      <section>
-        <h2 className="mb-3 text-xl font-semibold">3 vấn đề ưu tiên</h2>
-        <ol className="grid gap-3 sm:grid-cols-3">
-          {data.problems.map((p, i) => (
-            <li key={i} className="rounded-xl border border-t-4 border-t-[#fd5115] p-4 shadow-sm">
-              <div className="brand-text text-3xl font-bold">{i + 1}</div>
-              <div className="font-semibold">{p.title}</div>
-              <p className="text-sm text-neutral-600">{p.detail}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
+      {data.problems.length > 0 && (
+        <section>
+          <h2 className="mb-3 text-xl font-semibold">3 vấn đề ưu tiên</h2>
+          <ol className="grid gap-3 sm:grid-cols-3">
+            {data.problems.map((p, i) => (
+              <li key={i} className="rounded-xl border border-t-4 border-t-[#fd5115] p-4 shadow-sm">
+                <div className="brand-text text-3xl font-bold">{i + 1}</div>
+                <div className="font-semibold">{p.title}</div>
+                <p className="text-sm text-neutral-600">{p.detail}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
 
-      <section>
-        <h2 className="mb-3 text-xl font-semibold">Cơ hội</h2>
-        <ul className="list-disc space-y-1 pl-5">
-          {data.opportunities.map((o, i) => (
-            <li key={i}>{o}</li>
-          ))}
-        </ul>
-      </section>
+      {data.opportunities.length > 0 && (
+        <section>
+          <h2 className="mb-3 text-xl font-semibold">Cơ hội</h2>
+          <ul className="list-disc space-y-1 pl-5">
+            {data.opportunities.map((o, i) => (
+              <li key={i}>{o}</li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {data.stats.length > 0 && (
         <section className="text-xs text-neutral-500">

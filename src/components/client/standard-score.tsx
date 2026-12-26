@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { askText, missingBusinessQuestions } from "@/lib/questions";
 import { categoryOptions, evaluateCriteria, isNumeric, levelOptions, suggestCase } from "@/lib/standard";
 import { SERVICE_TEAM_LABELS, type CaseDef, type Client, type Criterion, type CriterionLevel, type CriterionResult } from "@/lib/types";
-import { useCatalog } from "@/hooks/firestore";
+import { useCatalog, useClientTeam } from "@/hooks/firestore";
 import { useFieldActions } from "@/hooks/collab";
 import { SourceBadge } from "@/components/source-badge";
 import { Badge } from "@/components/ui/badge";
@@ -20,7 +20,7 @@ const LEVEL_VARIANT: Record<CriterionLevel, "destructive" | "secondary" | "defau
 
 /** Kết quả chấm Bộ chuẩn + case gợi ý cho một khách — dùng ở tab Research và tab Dịch vụ. */
 export function useStandardScore(client: Client) {
-  const { criteria, cases, team } = useCatalog();
+  const { criteria, cases, team } = useCatalog(useClientTeam(client));
   return useMemo(() => {
     const results = evaluateCriteria(criteria, client);
     return { team, criteria, cases, results, suggestion: suggestCase(cases, results, client) };

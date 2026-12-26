@@ -4,7 +4,8 @@ import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { appConfig } from "@/lib/config";
-import { isApproved, type AppUser, type Client, type Role } from "@/lib/types";
+import { clientTeam } from "@/lib/client-team";
+import { isApproved, type AppUser, type Client, type Role, type ServiceTeam } from "@/lib/types";
 import { adminAuth, adminDb } from "./firebase-admin";
 import { sendMail } from "./mail";
 
@@ -67,6 +68,13 @@ export async function loadClientFor(user: AppUser, clientId: string): Promise<Cl
   const client = { ...(snap.data() as Client), id: snap.id };
   if (!canAccessClient(user, client)) throw new HttpError(403, "Bạn không phụ trách khách hàng này");
   return client;
+}
+
+/** Team dịch vụ của khách (theo người phụ trách), không phải của người đang thao tác. */
+export async function loadClientTeam(client: Client, user: AppUser): Promise<ServiceTeam> {
+  if (client.ownerId === user.uid) return clientTeam(client, user, user);
+  const owner = (await adminDb().collection("users").doc(client.ownerId).get()).data() as AppUser | undefined;
+  return clientTeam(client, owner, user);
 }
 
 export function adminEmails(): string[] {

@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { scoreFromScorecard, scoredCount } from "@/lib/stats-guard";
 import type { Assessment, AssessmentDoc, CheckResult, Client } from "@/lib/types";
-import { useCatalog } from "@/hooks/firestore";
+import { useCatalog, useClientTeam } from "@/hooks/firestore";
 import { SourceBadge } from "@/components/source-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -100,7 +100,7 @@ export function AssessmentTab({ client, assessment }: { client: Client; assessme
     );
   }
 
-  if (editing) return <AssessmentEditor value={editing} onChange={setEditing} onSave={saveEdit} onCancel={() => setEditing(null)} busy={busy} />;
+  if (editing) return <AssessmentEditor client={client} value={editing} onChange={setEditing} onSave={saveEdit} onCancel={() => setEditing(null)} busy={busy} />;
 
   const a = showOriginal || !assessment.edited ? assessment.ai : assessment.edited;
   const label = showOriginal || !assessment.edited ? "AI nhận định" : "Sales nhập";
@@ -345,19 +345,21 @@ function AssessmentView({
 }
 
 function AssessmentEditor({
+  client,
   value: a,
   onChange,
   onSave,
   onCancel,
   busy,
 }: {
+  client: Client;
   value: Assessment;
   onChange: (a: Assessment) => void;
   onSave: () => void;
   onCancel: () => void;
   busy: boolean;
 }) {
-  const { rules, criteria } = useCatalog();
+  const { rules, criteria } = useCatalog(useClientTeam(client));
   // Chưa có RULES_SHEET thì chọn mã vấn đề theo tab Tiêu chí của Bộ chuẩn (giống phía server).
   const codes = rules.length ? [...new Set(rules.map((r) => r.problem_code))] : criteria.map((c) => c.code);
   const set = (patch: Partial<Assessment>) => onChange({ ...a, ...patch });

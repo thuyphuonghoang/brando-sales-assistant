@@ -35,6 +35,13 @@ export const POST = handle(async (req: Request, ctx: RouteContext<"/api/scan-que
   const batch = db.batch();
   batch.update(db.collection("clients").doc(client.id), { scan, updatedAt: now });
   batch.update(db.collection("scanQueue").doc(rid), { status: "done", finishedAt: now, note: parsed.warnings.length ? parsed.warnings.join(" ") : null });
+  // Khối gốc người chạy dán, chỉ admin xem (qua /api/admin/flow/...), để đối chiếu với số đã lưu.
+  batch.set(db.collection("clients").doc(client.id).collection("scanRuns").doc(rid), {
+    raw: body.text,
+    pastedAt: now,
+    pastedBy: user.uid,
+    pastedByName: user.displayName,
+  });
   await batch.commit();
   await logActivity(client.id, user.uid, user.displayName, `Dán kết quả Claude quét: ${counts.values} chỉ số, ${counts.unknown} mục không rõ`);
   return { ok: true, saved: true, warnings: parsed.warnings, ...counts };

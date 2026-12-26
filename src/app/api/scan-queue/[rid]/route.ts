@@ -54,8 +54,8 @@ export const POST = handle(async (req: Request, ctx: RouteContext<"/api/scan-que
 
     const now = Date.now();
     const patch: Record<string, unknown> = { status: to };
-    if (body.action === "start") Object.assign(patch, { startedAt: now, runnerId: user.uid, runnerName: user.displayName, note: null });
-    if (body.action === "requeue") Object.assign(patch, { startedAt: null, runnerId: null, runnerName: null });
+    if (body.action === "start") Object.assign(patch, { startedAt: now, runnerId: user.uid, runnerName: user.displayName, note: null, promptCopiedAt: null, promptPaused: null });
+    if (body.action === "requeue") Object.assign(patch, { startedAt: null, runnerId: null, runnerName: null, promptCopiedAt: null, promptPaused: null });
     if (body.action === "fail") Object.assign(patch, { finishedAt: now, note: body.note });
     if (body.action === "answer") Object.assign(patch, { finishedAt: now, answer: body.answer });
     if (body.action === "cancel") Object.assign(patch, { finishedAt: now });
