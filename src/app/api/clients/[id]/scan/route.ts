@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { isOpen } from "@/lib/scan-queue";
 import type { ScanRequest } from "@/lib/types";
-import { HttpError, loadClientFor, requireUser } from "@/server/auth";
+import { HttpError, loadClientFor, loadClientTeam, requireUser } from "@/server/auth";
 import { adminDb } from "@/server/firebase-admin";
 import { handle } from "@/server/http";
 import { logActivity } from "@/server/mail";
@@ -30,7 +30,7 @@ export const POST = handle(async (req: Request, ctx: RouteContext<"/api/clients/
     kind: body.kind,
     clientId: id,
     clientName: client.name,
-    serviceTeam: user.serviceTeam ?? "agency",
+    serviceTeam: await loadClientTeam(client, user),
     ...(body.kind === "question" ? { question: body.question } : {}),
     status: "waiting",
     requestedBy: user.uid,

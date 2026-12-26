@@ -424,3 +424,52 @@ test("9. Tạo hồ sơ trùng tên hoặc trùng link Maps thì được cảnh
   await expect(page.getByTestId("client-industry")).toHaveValue("Công nghệ");
 });
 
+
+test("10. Admin theo dõi luồng dữ liệu: sao chép lệnh, dán kết quả, chấm theo team của khách, /present có kết quả quét", async ({ page, browser }) => {
+  await syncAsAdmin(browser);
+  const email = `flowx-${Date.now().toString(36)}@brando.vn`;
+  await login(page, email, "Sales Luồng X", "x");
+  const name = unique("Khách Luồng");
+  const id = await createClient(page, name);
+  expect((await page.request.post(`/api/clients/${id}/scan`, { data: { kind: "scan" } })).ok()).toBeTruthy();
+  expect((await page.request.get("/api/admin/flow")).status()).toBe(403);
+
+  // Admin thuộc Team Agency nhưng khách của Team X thì vẫn chấm theo Team X.
+  const admin = await newUserPage(browser, "admin@brando.vn", "Quản Trị");
+  await admin.goto(`/clients/${id}`);
+  await expect(admin.getByTestId("score-team")).toHaveText("Team X");
+
+  await admin.goto("/flow");
+  const row = admin.getByTestId("flow-row").filter({ hasText: name });
+  await expect(row.getByTestId("flow-picked")).toHaveAttribute("data-state", "doing");
+
+  const rid = (await db.collection("scanQueue").where("clientId", "==", id).get()).docs[0].id;
+  expect((await admin.request.post(`/api/scan-queue/${rid}`, { data: { action: "start" } })).ok()).toBeTruthy();
+  await expect(row.getByTestId("flow-copied")).toHaveAttribute("data-state", "doing");
+  expect((await admin.request.post(`/api/scan-queue/${rid}/prompt`)).ok()).toBeTruthy();
+  await expect(row.getByTestId("flow-copied")).toHaveAttribute("data-state", "done");
+
+  const text = JSON.stringify({
+    khach: name,
+    chi_so: [{ ma: "WEB-POSTS", gia_tri: 7 }],
+    nhan_dinh: "NHANDINH-XYZ",
+    van_de: [{ van_de: "Website mới có 7 bài", giai_phap: "Viết bài đều mỗi tuần" }],
+    can_sale_xac_nhan: ["XACNHAN-XYZ"],
+  });
+  const saved = await admin.request.post(`/api/scan-queue/${rid}/result`, { data: { text } });
+  expect(saved.ok(), await saved.text()).toBeTruthy();
+  expect((await admin.request.post("/api/scan-queue/alert", { data: { kind: "limit", note: "GIOIHAN-XYZ" } })).ok()).toBeTruthy();
+  await admin.reload();
+  await expect(row.getByTestId("flow-pasted")).toHaveAttribute("data-state", "done");
+  await expect(row.getByTestId("flow-scored")).toHaveAttribute("data-state", "done");
+  await expect(row.getByTestId("flow-warnings")).toContainText("Claude chưa trả");
+  await expect(admin.getByTestId("flow-alerts")).toContainText("GIOIHAN-XYZ");
+  await row.getByTestId("flow-raw").click();
+  await expect(row.getByTestId("flow-raw-text")).toContainText("Website mới có 7 bài");
+  if (process.env.FLOW_SHOT) await admin.screenshot({ path: process.env.FLOW_SHOT, fullPage: true });
+
+  const html = await (await admin.request.get(`/present/${id}`)).text();
+  expect(html).toContain("Website mới có 7 bài");
+  for (const s of ["NHANDINH-XYZ", "XACNHAN-XYZ"]) expect(html).not.toContain(s);
+  await admin.context().close();
+});

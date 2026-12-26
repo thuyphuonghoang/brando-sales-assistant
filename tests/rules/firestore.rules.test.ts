@@ -156,4 +156,7 @@ describe("công tắc hàng chờ quét", () => {
   it("nhật ký cảnh báo chỉ server đọc và ghi", async () => {
     await assertFails(getDocs(collection(as("admin", "admin@brando.vn"), "scanAlerts")));
   });
+  it("khối gốc của lần quét chỉ server đọc và ghi", async () => {
+    await assertFails(getDocs(collection(as("admin", "admin@brando.vn"), "clients", "c1", "scanRuns")));
+  });
 });

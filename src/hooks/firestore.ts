@@ -8,7 +8,8 @@ import {
   type Query,
 } from "firebase/firestore";
 import { firebase } from "@/lib/firebase/client";
-import { isApproved, type AppUser, type CaseDef, type Criterion, type Industry, type PriceItem, type RuleRow, type ServiceTeam, type StandardPackage, type StatItem } from "@/lib/types";
+import { clientTeam } from "@/lib/client-team";
+import { isApproved, type AppUser, type CaseDef, type Client, type Criterion, type Industry, type PriceItem, type RuleRow, type ServiceTeam, type StandardPackage, type StatItem } from "@/lib/types";
 import { useAuth } from "@/components/auth-provider";
 
 /** Lắng nghe realtime một document. `path` null → không lắng nghe. */
@@ -50,7 +51,14 @@ export function useServiceTeam(): ServiceTeam {
   return user?.serviceTeam ?? "agency";
 }
 
-/** Catalog realtime. Gói, case, tiêu chí lấy theo team của sales (Agency: catalog/packages, Team X: catalog/packagesX). */
+/** Team của khách đang mở: theo người phụ trách, để admin hoặc người hỗ trợ khác team vẫn thấy đúng bộ tiêu chí. */
+export function useClientTeam(client: Client): ServiceTeam {
+  const { user } = useAuth();
+  const owner = useUsers().find((u) => u.uid === client.ownerId);
+  return clientTeam(client, owner, user);
+}
+
+/** Catalog realtime. Gói, case, tiêu chí lấy theo `teamOverride`, thiếu thì theo team của người xem (Agency: catalog/packages, Team X: catalog/packagesX). */
 export function useCatalog(teamOverride?: ServiceTeam) {
   const mine = useServiceTeam();
   const team = teamOverride ?? mine;

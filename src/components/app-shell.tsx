@@ -116,7 +116,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const nav = [
     { href: "/clients", label: "Khách hàng" },
     { href: "/queue", label: "Hàng chờ" },
-    ...(user.role === "admin" ? [{ href: "/admin", label: "Quản trị" }] : []),
+    ...(user.role === "admin" ? [{ href: "/flow", label: "Luồng dữ liệu" }, { href: "/admin", label: "Quản trị" }] : []),
     ...(user.role === "lead" ? [{ href: "/admin", label: "Duyệt tài khoản" }] : []),
   ];
 

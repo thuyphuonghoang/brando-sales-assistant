@@ -3,7 +3,7 @@ import { problemCodesFor } from "@/lib/packages";
 import { evaluateCriteria } from "@/lib/standard";
 import { enforceStatsLibrary, scoreFromScorecard } from "@/lib/stats-guard";
 import type { Assessment, AssessmentDoc } from "@/lib/types";
-import { HttpError, loadClientFor, requireUser } from "@/server/auth";
+import { HttpError, loadClientFor, loadClientTeam, requireUser } from "@/server/auth";
 import { adminDb } from "@/server/firebase-admin";
 import { generateAssessment } from "@/server/google/gemini";
 import { loadCatalog } from "@/server/google/sheets";
@@ -24,8 +24,8 @@ export const POST = handle(async (_req: Request, ctx: RouteContext<"/api/clients
   if ((await loadScanConfig()).geminiAssessment === false) {
     throw new HttpError(409, "Nhận định bằng Gemini đã tắt ở trang Quản trị. Dùng nhận định và 3 vấn đề trong Kết quả Claude quét ở tab Research.");
   }
-  // Nhận định theo team của sales: Team X chấm theo tab "X - Tiêu chí" (SEO, báo, entity).
-  const team = user.serviceTeam ?? "agency";
+  // Nhận định theo team của khách (người phụ trách): Team X chấm theo tab "X - Tiêu chí" (SEO, báo, entity).
+  const team = await loadClientTeam(client, user);
   const catalog = await loadCatalog(team);
   const found = catalog.industries.find((i) => i.name === client.industry);
   const industry = found && team === "x" && catalog.criteria.length ? { ...found, checklist: defaultIndustries(catalog.criteria)[0].checklist } : found;
