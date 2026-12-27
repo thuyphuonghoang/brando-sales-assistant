@@ -116,6 +116,8 @@ service cloud.firestore {
 
     match /mail/{id} { allow read, write: if false; }
     match /usage/{id} { allow read, write: if false; }
+    // Cẩm nang bán hàng (SOP) cho trợ lý: chỉ server đọc ghi, qua /api/admin/handbook và route trợ lý.
+    match /handbook/{id} { allow read, write: if false; }
     match /_mock/{path=**} { allow read, write: if false; }
   }
 }

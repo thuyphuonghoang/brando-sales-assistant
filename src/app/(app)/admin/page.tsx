@@ -8,6 +8,7 @@ import { useCatalog, useUsers } from "@/hooks/firestore";
 import { useAuth } from "@/components/auth-provider";
 import { PageHeader } from "@/components/page-header";
 import { UsageCard } from "@/components/admin/usage-card";
+import { HandbookCard } from "@/components/admin/handbook-card";
 import { ScanPlatformsCard } from "@/components/scan/scan-alerts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -124,6 +125,8 @@ function AdminSections() {
       <ScanPlatformsCard />
 
       <UsageCard />
+
+      <HandbookCard />
 
       <Card>
         <CardHeader>
