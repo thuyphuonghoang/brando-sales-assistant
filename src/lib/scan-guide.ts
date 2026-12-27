@@ -44,7 +44,7 @@ export const scanCriteria = (criteria: Criterion[]) => criteria.filter((c) => !C
 export const NO_OPEN = "Không mở trang Tripadvisor, Ahrefs, Semrush; Ahrefs và Semrush chỉ dùng qua công cụ kết nối (connector) đã gắn vào tài khoản Claude này.";
 const SEO_CONNECTOR = "Ghi tên công cụ vào don_vi. Chưa có kết nối, hết lượt hoặc bị từ chối thì để null, khong_ro ghi \"chưa đo được\" kèm lý do, không lấy số từ nguồn khác";
 
-const POST_RATE = "Đếm bài trong 28 ngày gần nhất, không tính bài ghim, chia 4, ghi số bài mỗi tuần";
+const POST_RATE = "Đếm bài trong 28 ngày gần nhất, không tính bài ghim, chia 4, ghi số bài mỗi tuần. Trang đăng dày, 7 ngày gần nhất đã trên 5 bài, thì dừng cuộn, ghi số bài của 7 ngày đó và ghi rõ trong don_vi";
 const NINE = "Xem 9 bài gần nhất: màu, khung, chữ và kiểu ảnh có thống nhất không";
 const ADS = "Mở Thư viện quảng cáo của Meta, tìm đúng tên trang, quốc gia Việt Nam, xem có quảng cáo đang chạy không";
 const PHOTOS = "Xem khoảng 20 ảnh, kiểm có đủ 4 nhóm sản phẩm, không gian, nhân viên, khách hàng không";
@@ -54,7 +54,7 @@ const GUIDE: Record<string, string> = {
   "MAP-RATING": "Đọc điểm sao trung bình trên hồ sơ, chỉ ghi số",
   "MAP-REPLY": "Mở tab Đánh giá, sắp theo Mới nhất, xem 20 review, ghi phần trăm review có chủ trả lời (chỉ số, không tự xếp mức)",
   "MAP-LOW": "Đọc biểu đồ phân bố sao; ước lượng phần trăm review 1 đến 3 sao trên tổng số (chỉ số, không tự xếp mức)",
-  "MAP-POST": "Mở mục Thông tin cập nhật của chủ sở hữu, đếm bài trong 30 ngày gần nhất, chỉ ghi số",
+  "MAP-POST": "Mở mục Thông tin cập nhật của chủ sở hữu, đếm bài trong 30 ngày gần nhất, chỉ ghi số. Bài cũ hơn 7 ngày ghi ngày tháng thay vì \"ngày trước\", vẫn phải đếm. Đã đếm được 30 bài thì dừng",
   "MAP-NAME": "Đọc tên hồ sơ, xem có viết hoa toàn bộ hoặc nhồi từ khóa không",
   "MAP-LANG": "Xem 20 review mới nhất, ghi các ngôn ngữ và số review mỗi ngôn ngữ",
   "MAP-VERIFIED": "Hồ sơ còn dòng \"Xác nhận chủ sở hữu doanh nghiệp này\" là chưa xác minh; không còn dòng đó và chủ có trả lời hoặc đăng bài là đã xác minh; còn lại để null",
@@ -74,7 +74,7 @@ const GUIDE: Record<string, string> = {
   "OTA-REV": "Mở trang của khách trên Booking.com và Agoda, ghi số review của trang có nhiều hơn, chỉ ghi số. Khách không làm lưu trú thì để null",
   "WEB-EXIST": "Mở website, xem có vào được và có nội dung không",
   "WEB-SSL": "Xem địa chỉ có https và trình duyệt không báo Không an toàn",
-  "WEB-MOBILE": "Mở pagespeed.web.dev, chạy trang chủ, đọc điểm Hiệu suất ở thẻ Thiết bị di động",
+  "WEB-MOBILE": "Mở pagespeed.web.dev, chạy trang chủ, đọc điểm Hiệu suất ở thẻ Thiết bị di động. Lần đầu báo không phân giải được URL thì bấm Phân tích lại một lần",
   "WEB-DESKTOP": "Ở cùng kết quả pagespeed.web.dev, đọc điểm Hiệu suất ở thẻ Máy tính",
   "WEB-BOOK": "Tìm nút hoặc form đặt bàn, đặt lịch, đặt phòng",
   "WEB-MENU": "Tìm trang thực đơn hoặc bảng giá dạng chữ có giá",
@@ -95,7 +95,7 @@ const GUIDE: Record<string, string> = {
   "SEO-TRAFFIC": `Lấy organic traffic mỗi tháng của tên miền qua kết nối Ahrefs, không có thì Semrush, chỉ ghi số. ${SEO_CONNECTOR}`,
   "SEO-BACKLINK": `Lấy tổng số backlink đang sống ở cùng công cụ vừa lấy traffic, chỉ ghi số. ${SEO_CONNECTOR}`,
   "SEO-KW-RANK": "Tìm trên Google dịch vụ chính kèm thành phố của khách, xem website khách nằm ở vị trí nào",
-  "PRESS-BIG": "Tìm tên thương hiệu trong dấu ngoặc kép trên Google Tin tức, đếm bài trên báo trung ương nói đúng thương hiệu, chỉ ghi số",
+  "PRESS-BIG": "Tìm tên thương hiệu trong dấu ngoặc kép trên Google Tin tức và 2 trang đầu Google thường (Tin tức hay sót báo tỉnh), đếm bài trên báo trung ương nói đúng thương hiệu, chỉ ghi số",
   "PRESS-LOCAL": "Cùng kết quả đó, đếm bài trên báo tỉnh và trang linkdo, chỉ ghi số",
   "PRESS-RECENT": "Ghi tên báo và ngày của bài gần nhất, không ghi giá",
   "COMP-PRESS": "Tìm 3 đối thủ cùng ngành gần khách, xem Google Tin tức 6 tháng gần đây có bài về họ không",

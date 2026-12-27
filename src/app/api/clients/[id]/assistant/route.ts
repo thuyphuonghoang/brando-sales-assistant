@@ -1,9 +1,8 @@
 import { ApiError } from "@google/genai";
 import { z } from "zod";
 import { buildKnowledge, mockAnswer, redact, systemPrompt, type AssistantContext, type StepNo } from "@/lib/assistant";
+import { clientFlow } from "@/lib/client-flow";
 import { geminiErrorMessage } from "@/lib/gemini-models";
-import { goalFor, pickCase } from "@/lib/goals";
-import { evaluateCriteria } from "@/lib/standard";
 import { HttpError, loadClientFor, loadClientTeam, requireUser } from "@/server/auth";
 import { googleMode } from "@/server/google";
 import { generateWithFallback } from "@/server/google/genai";
@@ -26,14 +25,14 @@ export const POST = handle(async (req: Request, ctx: RouteContext<"/api/clients/
   const body = Body.parse(await req.json());
   const team = await loadClientTeam(client, user);
   const catalog = await loadCatalog(team);
-  const results = evaluateCriteria(catalog.criteria, client);
-  const goal = goalFor(team, client.business?.goal || null);
+  const flow = clientFlow(client, team, catalog);
   const context: AssistantContext = {
     step: body.step as StepNo,
     team,
-    goal,
-    caseCode: goal ? pickCase(catalog.cases, results, client, goal).code : null,
-    results,
+    goal: flow.goal,
+    caseCode: flow.caseCode,
+    packageCodes: flow.recommended.packages.map((p) => p.code),
+    results: flow.results,
   };
   const question = redact(body.question, client);
   if (googleMode() === "mock") return { answer: mockAnswer(question, context) };
