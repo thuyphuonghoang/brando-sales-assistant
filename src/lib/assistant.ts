@@ -99,6 +99,11 @@ export function redact(text: string, client?: Pick<Client, "name" | "place" | "b
   return out;
 }
 
+/** Khung chat hiện chữ thường, nên bỏ dấu ** và # của Markdown, đổi gạch đầu dòng * thành -. */
+export function plainText(text: string): string {
+  return text.replace(/\*\*/g, "").replace(/^#+\s+/gm, "").replace(/^(\s*)\*\s+/gm, "$1- ").trim();
+}
+
 /** Câu trả lời mẫu khi chạy thử (GOOGLE_MODE=mock), không gọi mạng. */
 export function mockAnswer(question: string, ctx: AssistantContext, sources: string[] = []): string {
   const weak = ctx.results.filter((r) => r.level === "Yếu").map((r) => r.code);
