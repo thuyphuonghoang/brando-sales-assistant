@@ -8,6 +8,7 @@ import { SERVICE_TEAM_LABELS, type ScanRequest } from "@/lib/types";
 import { useOpenQueue, useRecentQueue } from "@/hooks/scan-queue";
 import { useAuth } from "@/components/auth-provider";
 import { PageHeader } from "@/components/page-header";
+import { RunnerStatus } from "@/components/steps/runner-status";
 import { ScanAlertCard } from "@/components/scan/scan-alerts";
 import { ScanRunPanel } from "@/components/scan/scan-run-panel";
 import { ScanStatusBadge, when } from "@/components/scan/scan-status";
@@ -41,10 +42,12 @@ export default function QueuePage() {
         title="Hàng chờ quét"
         description={
           runner
-            ? "Nhận yêu cầu trên cùng, quét trên PC văn phòng bằng Claude in Chrome, rồi đóng yêu cầu trước khi nhận yêu cầu tiếp theo."
-            : "Yêu cầu của cả đội sale, chạy lần lượt theo thứ tự gửi. Người chạy cố định làm từng yêu cầu trên PC văn phòng."
+            ? "Claude trên PC tự nhận yêu cầu theo thứ tự. Khi PC dừng, bạn nhận và làm tay ở đây."
+            : "Yêu cầu của cả đội sale, chạy lần lượt theo thứ tự gửi trên PC công ty."
         }
       />
+
+      <RunnerStatus />
 
       <Card data-testid="queue-open">
         <CardHeader>

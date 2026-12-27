@@ -39,7 +39,7 @@ export function missingBusinessQuestions(client: Pick<Client, "business">): { fi
   const b = client.business ?? {};
   const out: { field: string; label: string; ask: string }[] = [];
   if (!b.goals?.trim()) out.push({ field: "goals", label: "Mục tiêu kinh doanh", ask: "3–6 tháng tới anh/chị muốn tăng điều gì nhất: khách mới, khách nước ngoài, đơn đặt trước hay nhận diện thương hiệu?" });
-  if (!b.budget) out.push({ field: "budget", label: "Ngân sách marketing", ask: "Mỗi tháng anh/chị dự chi khoảng bao nhiêu cho marketing online?" });
+  if (!b.budget) out.push({ field: "budget", label: "Ngân sách cả đợt", ask: "Anh/chị dự chi khoảng bao nhiêu cho cả đợt triển khai này?" });
   if (!b.decisionMaker?.trim()) out.push({ field: "decisionMaker", label: "Người quyết định", ask: "Ngoài anh/chị, ai sẽ cùng quyết định triển khai?" });
   if (!b.timeline?.trim()) out.push({ field: "timeline", label: "Thời hạn", ask: "Anh/chị muốn bắt đầu từ khi nào, có dịp cao điểm nào sắp tới không?" });
   return out;

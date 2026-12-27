@@ -116,6 +116,13 @@ describe("phân quyền khách hàng", () => {
     await assertFails(updateDoc(doc(db, "clients", "c1"), { collaboratorIds: ["sales2"] }));
     await assertFails(setDoc(doc(db, "clients", "c2"), { ownerId: "sales1" }));
   });
+  it("sale ghi được phần nhận định và chốt với khách, nhưng link, kết quả quét và theo dõi báo giá chỉ server ghi", async () => {
+    const db = as("sales1", "sales1@brando.vn");
+    await assertSucceeds(updateDoc(doc(db, "clients", "c1"), { "business.goal": "awareness", "business.agreed": { scope: "Maps" }, updatedAt: 1 }));
+    await assertFails(updateDoc(doc(db, "clients", "c1"), { followUp: { state: "won" } }));
+    await assertFails(updateDoc(doc(db, "clients", "c1"), { "inputs.website": "x.vn" }));
+    await assertFails(updateDoc(doc(db, "clients", "c1"), { scan: { values: {} } }));
+  });
   it("báo giá, nhận định, catalog, users chỉ server ghi", async () => {
     const db = as("admin", "admin@brando.vn");
     await assertFails(setDoc(doc(db, "clients", "c1", "quotes", "q2"), { version: 2 }));
@@ -153,7 +160,14 @@ describe("công tắc hàng chờ quét", () => {
     await assertFails(getDoc(doc(as("pending", "moi@gmail.com"), "config", "scan")));
     await assertFails(setDoc(doc(as("admin", "admin@brando.vn"), "config", "scan"), { pausedPlatforms: [] }));
   });
+  it("sale xem được Claude trên PC còn chạy không, không ai ghi được từ trình duyệt", async () => {
+    await assertSucceeds(getDoc(doc(as("sales1", "sales1@brando.vn"), "config", "runner")));
+    await assertFails(setDoc(doc(as("admin", "admin@brando.vn"), "config", "runner"), { lastCheckAt: 1 }));
+  });
   it("nhật ký cảnh báo chỉ server đọc và ghi", async () => {
     await assertFails(getDocs(collection(as("admin", "admin@brando.vn"), "scanAlerts")));
+  });
+  it("khối gốc của lần quét chỉ server đọc và ghi", async () => {
+    await assertFails(getDocs(collection(as("admin", "admin@brando.vn"), "clients", "c1", "scanRuns")));
   });
 });

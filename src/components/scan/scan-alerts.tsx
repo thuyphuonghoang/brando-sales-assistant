@@ -13,7 +13,8 @@ const label = (k: string) => SCAN_PLATFORMS.find((p) => p.key === k)?.label ?? k
 
 /** Trang Hàng chờ, phần của người chạy: báo admin sắp chạm giới hạn hoặc báo rủi ro (tạm ngừng nền tảng bị chặn). */
 export function ScanAlertCard() {
-  const { pausedPlatforms } = useScanConfig();
+  // Nền tảng đã bỏ khỏi danh sách quét (Tripadvisor) có thể còn trong cấu hình cũ, không hiện nữa.
+  const pausedPlatforms = useScanConfig().pausedPlatforms.filter((k) => SCAN_PLATFORMS.some((p) => p.key === k));
   const [platform, setPlatform] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);

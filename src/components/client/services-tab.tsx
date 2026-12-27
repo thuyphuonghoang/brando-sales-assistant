@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { budgetAdvice, buildPackages, servicesForProblem } from "@/lib/packages";
 import { formatVnd } from "@/lib/pricing";
 import { SERVICE_TEAM_LABELS, type AssessmentDoc, type CaseDef, type Client, type PackageOption, type PriceItem, type StandardPackage } from "@/lib/types";
-import { useCatalog } from "@/hooks/firestore";
+import { useCatalog, useClientTeam } from "@/hooks/firestore";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,7 @@ export function ServicesTab({
   assessment: AssessmentDoc | null;
   onUse: (s: Selection) => void;
 }) {
-  const { prices, rules, packages: standard, cases, team } = useCatalog();
+  const { prices, rules, packages: standard, cases, team } = useCatalog(useClientTeam(client));
   const { suggestion } = useStandardScore(client);
   const priceMap = useMemo(() => new Map(prices.map((p) => [p.code, p])), [prices]);
   const a = assessment ? (assessment.edited ?? assessment.ai) : null;
