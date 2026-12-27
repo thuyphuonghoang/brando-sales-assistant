@@ -1,5 +1,6 @@
 // Chỉ số SEO của website khách (Team X) từ DataForSEO: điểm uy tín domain, backlink, domain trỏ về, traffic tự nhiên.
 // Thuần logic (đọc kết quả API), phần gọi API ở src/server/google/dataforseo.ts.
+import { isSharedHost } from "./brand-match";
 
 export interface SeoMetrics {
   /** Domain đã tra (không https://, không www.). */
@@ -34,6 +35,12 @@ export function domainOf(url: string | undefined | null): string | null {
   } catch {
     return null;
   }
+}
+
+/** Domain riêng của khách để đo SEO. Link Facebook, OTA, sàn… → null (nếu đo sẽ ra số của Facebook, không phải của khách). */
+export function ownDomain(url: string | undefined | null): string | null {
+  const d = domainOf(url);
+  return d && !isSharedHost(d) ? d : null;
 }
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);

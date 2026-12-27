@@ -50,6 +50,14 @@ describe("đọc số rút gọn", () => {
 });
 
 describe("mẫu lệnh cho Claude", () => {
+  it("dặn trùng tên chưa đủ, kèm địa chỉ và điện thoại để đối chiếu", () => {
+    const c = client();
+    c.place = { ...c.place!, address: "13 Lò Đúc, Hà Nội", phone: "024 1234" };
+    const p = buildScanPrompt(c, criteria, "agency");
+    expect(p).toContain("Trùng tên chưa đủ là đúng khách");
+    expect(p).toContain("địa chỉ 13 Lò Đúc, Hà Nội; điện thoại 024 1234");
+  });
+
   it("có link, checklist của team, skill và khuôn JSON; nền tảng tạm ngừng thì dặn không mở", () => {
     const p = buildScanPrompt(client(), criteria, "agency", ["tiktok"]);
     expect(p).toContain("Nhà hàng Đông Phương");
@@ -94,6 +102,8 @@ describe("kiểm khối kết quả", () => {
   });
   it("tên khách khác hồ sơ thì cảnh báo dán nhầm", () => {
     const r = parseScanResult(block([{ ma: "MAP-REV", gia_tri: 5 }], { khach: "Spa Hoa Sen" }), criteria, "Nhà hàng Đông Phương");
+    // Sale phải thấy và tích điểm này ở Bước 2.
+    expect(r.ok && r.result.needsConfirm[0]).toContain("Spa Hoa Sen");
     expect(r.ok && r.warnings.some((w) => w.includes("dán nhầm"))).toBe(true);
   });
 });

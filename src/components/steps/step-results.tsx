@@ -9,6 +9,7 @@ import type { Client, CriterionLevel, CriterionResult } from "@/lib/types";
 import type { ClientFlow } from "@/hooks/client-flow";
 import { useFieldActions } from "@/hooks/collab";
 import { useClientQueue, useOpenQueue } from "@/hooks/scan-queue";
+import { BrandCheckCard } from "@/components/client/brand-check-card";
 import { checkLink, CriterionInput } from "@/components/client/standard-score";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -37,6 +38,7 @@ export function StepResults({ client, flow, go }: { client: Client; flow: Client
         <TableCell className="max-w-56 whitespace-normal">
           {editing === r.code || !r.value ? <CriterionInput client={client} c={c} r={r} /> : r.value}
           {!r.value && client.scan?.unknown?.[r.code] && <div className="mt-1 text-xs text-muted-foreground">{client.scan.unknown[r.code]}</div>}
+          {r.hint && <div className="mt-1 text-xs text-primary">{r.hint}</div>}
         </TableCell>
         <TableCell>
           <LevelBadge level={r.level} label={r.value && r.level === "Không rõ" ? "Phân loại" : undefined} />
@@ -76,6 +78,7 @@ export function StepResults({ client, flow, go }: { client: Client; flow: Client
     <div className="space-y-4">
       <ScanStatus client={client} />
       {pending && <ConfirmBrand client={client} onWrong={() => go(1)} />}
+      <BrandCheckCard client={client} onlyIfNeeded />
       <Panel
         title="Kết quả theo Bộ chuẩn"
         hint={
@@ -178,6 +181,11 @@ function ConfirmBrand({ client, onWrong }: { client: Client; onWrong: () => void
   const [ticked, setTicked] = useState<string[]>([]);
   return (
     <Panel title="Chờ kiểm: có đúng thương hiệu này không?" hint={`Mở nhanh các kênh của ${client.name} và đối chiếu trước khi dùng số.`} className="ring-2 ring-primary" data-testid="confirm-brand">
+      {client.place?.address && (
+        <p className="text-sm">
+          Đối chiếu với: <span className="font-medium">{client.place.name}</span>, {client.place.address}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         {Object.entries(client.inputs)
           .filter(([k, v]) => v && k !== "taxCode")

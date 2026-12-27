@@ -8,6 +8,7 @@ import { CommentThread } from "@/components/collab-widgets";
 import { EditableField } from "@/components/editable-field";
 import { SourceBadge } from "@/components/source-badge";
 import { StandardScoreCard } from "./standard-score";
+import { BrandCheckCard } from "./brand-check-card";
 import { ScanRequestCard } from "@/components/scan/scan-request-card";
 import { ScanResultCard } from "@/components/scan/scan-result-card";
 import { useScanConfig } from "@/hooks/scan-queue";
@@ -267,6 +268,7 @@ export function ResearchTab({ client, locks }: { client: Client; locks: Record<s
 
       <WebResearchCard data={client.webResearch ?? null} />
 
+      <BrandCheckCard client={client} />
       <StandardScoreCard client={client} />
 
       <Card>

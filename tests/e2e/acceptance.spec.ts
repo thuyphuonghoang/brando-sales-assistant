@@ -317,6 +317,9 @@ test("9. Sales chọn Team X sau đăng nhập → thấy tiêu chí, case, gói
   await expect(page.getByTestId("criterion-WEB-POSTS")).toContainText("37 bài");
   await expect(page.getByTestId("level-PRESS-BIG")).toHaveText("Trung bình");
   await expect(page.getByTestId("level-ENTITY")).toHaveText("Yếu");
+  // Bài trùng tên nhưng chưa chắc của khách: cảnh báo sales, không tính vào số bài. Màn hình 5 bước cũng phải hiện.
+  await expect(page.getByTestId("brand-check")).toContainText("1 kết quả chưa chắc của khách");
+  await expect(page.getByTestId("criterion-PRESS-BIG")).toContainText("app chưa tính");
   // DataForSEO tắt: DR và traffic chờ Claude lấy qua kết nối, hoặc sales nhập tay.
   await expect(page.getByTestId("criteria-need").getByTestId("criterion-SEO-DR")).toHaveCount(1);
   await expect(page.getByTestId("criteria-need").getByTestId("criterion-SEO-TRAFFIC")).toHaveCount(1);
@@ -328,6 +331,11 @@ test("9. Sales chọn Team X sau đăng nhập → thấy tiêu chí, case, gói
   await page.getByTestId("criteria-auto").locator("summary").click(); // sửa mục app đã tự đo
   await page.getByLabel("Mức Social entity đồng bộ NAP").selectOption("Yếu");
   await expect(page.getByTestId("case-suggestion")).toContainText("X1");
+
+  await page.goto(`/clients/${id}?step=2`);
+  await expect(page.getByTestId("page-2").getByTestId("brand-check")).toContainText("1 kết quả chưa chắc của khách");
+  await expect(page.getByTestId("result-PRESS-BIG")).toContainText("app chưa tính");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/2-canh-bao-thuong-hieu.png`, fullPage: true });
 
   await page.goto(`/clients/${id}/details?tab=services`);
   const pkg = page.getByTestId("std-package-X1-T");
@@ -525,7 +533,7 @@ test("11. Đi hết 5 bước: dán link → Claude trên PC quét → kiểm �
   await expect(pc.getByTestId("runner-errors")).toContainText("LỖI");
   await pc.getByLabel("Kết quả", { exact: true }).fill(
     JSON.stringify({
-      khach: name,
+      khach: "Tiệm Khác Hẳn",
       chi_so: [
         { ma: "MAP-REV", gia_tri: 62 },
         { ma: "MAP-NAME", gia_tri: "Không vi phạm" },
@@ -553,6 +561,8 @@ test("11. Đi hết 5 bước: dán link → Claude trên PC quét → kiểm �
   await page.getByTestId("step-2").click();
   await expect(at(2).getByTestId("confirm-brand-ok")).toBeDisabled();
   await at(2).getByRole("checkbox", { name: "Có hai Fanpage gần giống tên" }).click();
+  await expect(at(2).getByTestId("confirm-brand-ok")).toBeDisabled(); // Claude ghi tên khách khác, sale phải kiểm
+  await at(2).getByRole("checkbox", { name: /Tiệm Khác Hẳn/ }).click();
   await shot(page, "2-ket-qua-cho-kiem");
   await at(2).getByTestId("confirm-brand-ok").click();
   await expect(at(2).getByTestId("confirm-brand")).toHaveCount(0);
