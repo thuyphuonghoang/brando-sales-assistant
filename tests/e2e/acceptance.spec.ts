@@ -317,12 +317,11 @@ test("9. Sales chọn Team X sau đăng nhập → thấy tiêu chí, case, gói
   await expect(page.getByTestId("criterion-WEB-POSTS")).toContainText("37 bài");
   await expect(page.getByTestId("level-PRESS-BIG")).toHaveText("Trung bình");
   await expect(page.getByTestId("level-ENTITY")).toHaveText("Yếu");
-  // DR và traffic tự điền từ DataForSEO (mock: điểm 8/100, 500 traffic) → không phải tra Ahrefs.
-  await expect(page.getByTestId("level-SEO-DR")).toHaveText("Yếu");
-  await expect(page.getByTestId("level-SEO-TRAFFIC")).toHaveText("Yếu");
+  // Chỉ số Ahrefs, Semrush bị ẩn hẳn, kể cả ô nhập tay.
+  await expect(page.getByTestId("criterion-SEO-DR")).toHaveCount(0);
+  await expect(page.getByTestId("criterion-SEO-TRAFFIC")).toHaveCount(0);
   // Mục app tự đo nằm trong phần thu gọn; phần "Sales cần nhập" chỉ còn ô phải điền.
   await expect(page.getByTestId("criteria-auto").getByTestId("criterion-WEB-POSTS")).toHaveCount(1);
-  await expect(page.getByTestId("criteria-auto").getByTestId("criterion-SEO-DR")).toHaveCount(1);
   await expect(page.getByTestId("criteria-need").getByTestId("criterion-WEB-POSTS")).toHaveCount(0);
   await expect(page.getByTestId("criterion-AREA")).toHaveCount(0); // tiêu chí Agency không hiện
   // Sales xác nhận entity → nhận diện case X1.

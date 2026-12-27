@@ -3,6 +3,7 @@ import "server-only";
 import { sheets as sheetsApi } from "@googleapis/sheets";
 import { FieldValue } from "firebase-admin/firestore";
 import { defaultIndustries, mergePrices, parseCases, parseCriteria, parseIndustryTab, parsePrices, parseQuestions, parseRules, parseStandardPackages, parseStandardPrices, parseStats } from "@/lib/sheets-parse";
+import { visibleCatalog } from "@/lib/hidden-criteria";
 import type { CaseDef, Criterion, Industry, NeedQuestion, PriceItem, RuleRow, ServiceTeam, StandardPackage, StatItem } from "@/lib/types";
 import { adminDb } from "../firebase-admin";
 import * as fx from "../fixtures/sheets";
@@ -236,8 +237,7 @@ export async function loadCatalog(team: ServiceTeam = "agency") {
     industries: (i.data()?.items ?? []) as Industry[],
     stats: (s.data()?.items ?? []) as StatItem[],
     packages: (k.data()?.items ?? []) as StandardPackage[],
-    cases: (k.data()?.cases ?? []) as CaseDef[],
-    criteria: (k.data()?.criteria ?? []) as Criterion[],
+    ...visibleCatalog((k.data()?.criteria ?? []) as Criterion[], (k.data()?.cases ?? []) as CaseDef[]),
     questions: (k.data()?.questions ?? []) as NeedQuestion[],
   };
 }

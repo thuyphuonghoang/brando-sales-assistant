@@ -115,7 +115,7 @@ export const xCriteriaRows = [
 
 export const xCaseRows = [
   ["Mã case", "Trường hợp", "Mức ngân sách", "Điều kiện nhận diện (theo tab X - Tiêu chí)", "Phù hợp khi", "Nhóm dịch vụ", "Hiện trạng", "Vấn đề", "Giải pháp", "Vì sao chọn giải pháp", "Kết quả kỳ vọng", "Hiệu quả dài hạn"],
-  ["X1", "Chung cho case", "", "SEO-DR = Yếu; SEO-TRAFFIC = Yếu; ENTITY = Yếu", "Website mới hoặc yếu", "SEO", "Website mới, traffic thấp", "Google chưa đủ tín hiệu tin cậy", "", "Từ khóa + entity + GP tạo nền tín hiệu", "", ""],
+  ["X1", "Chung cho case", "", "SEO-DR = Yếu; SEO-TRAFFIC = Yếu; WEB-POSTS = Yếu; ENTITY = Yếu", "Website mới hoặc yếu", "SEO", "Website mới, traffic thấp", "Google chưa đủ tín hiệu tin cậy", "", "Từ khóa + entity + GP tạo nền tín hiệu", "", ""],
   ["X1", "X1-T", "Tiết kiệm", "", "Khách muốn thử SEO", "", "", "", "50 từ khóa + 3 GP + 1 báo tỉnh", "", "Tên thương hiệu ra trang 1", "Nâng mức khi có ngân sách"],
   ["X1", "X1-C", "Cơ bản", "", "Ngân sách thấp", "", "", "", "50 từ khóa + 5 GP + 1 báo tỉnh", "", "Từ khóa ngách có thứ hạng", "Bổ sung content theo quý"],
 ];

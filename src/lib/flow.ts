@@ -30,7 +30,8 @@ export interface FlowRow {
   lastAt: number;
 }
 
-export const platformLabel = (key: string) => SCAN_PLATFORMS.find((p) => p.key === key)?.label ?? key;
+/** Lần quét cũ có thể ghi nền tảng nay đã bỏ khỏi danh sách quét. */
+export const platformLabel = (key: string) => SCAN_PLATFORMS.find((p) => p.key === key)?.label ?? (key === "tripadvisor" ? "Tripadvisor" : key);
 
 export function duration(ms: number): string {
   const m = Math.max(0, Math.floor(ms / MIN));

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   collection,
   doc,
@@ -9,6 +9,7 @@ import {
 } from "firebase/firestore";
 import { firebase } from "@/lib/firebase/client";
 import { clientTeam } from "@/lib/client-team";
+import { visibleCatalog } from "@/lib/hidden-criteria";
 import { isApproved, type AppUser, type CaseDef, type Client, type Criterion, type Industry, type NeedQuestion, type PriceItem, type RuleRow, type ServiceTeam, type StandardPackage, type StatItem } from "@/lib/types";
 import { useAuth } from "@/components/auth-provider";
 
@@ -67,6 +68,7 @@ export function useCatalog(teamOverride?: ServiceTeam) {
   const industries = useDoc<{ items: Industry[] }>("catalog/industries");
   const stats = useDoc<{ items: StatItem[] }>("catalog/stats");
   const packages = useDoc<{ items: StandardPackage[]; cases: CaseDef[]; criteria: Criterion[]; questions?: NeedQuestion[] }>(team === "x" ? "catalog/packagesX" : "catalog/packages");
+  const visible = useMemo(() => visibleCatalog(packages.data?.criteria ?? [], packages.data?.cases ?? []), [packages.data]);
   const meta = useDoc<{ syncedAt: number; errors: string[] }>("catalog/meta");
   return {
     prices: prices.data?.items ?? [],
@@ -74,8 +76,7 @@ export function useCatalog(teamOverride?: ServiceTeam) {
     industries: industries.data?.items ?? [],
     stats: stats.data?.items ?? [],
     packages: packages.data?.items ?? [],
-    cases: packages.data?.cases ?? [],
-    criteria: packages.data?.criteria ?? [],
+    ...visible,
     questions: packages.data?.questions ?? [],
     team,
     syncedAt: meta.data?.syncedAt ?? null,

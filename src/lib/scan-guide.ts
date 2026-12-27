@@ -4,16 +4,15 @@
 import type { Criterion, ServiceTeam } from "./types";
 
 /** Các nền tảng Claude quét. key dùng cho công tắc tạm ngừng; skill là tên skill trên tài khoản Claude của người chạy.
- * Không gắn các skill check-google*, check-tripadvisor*: chúng dặn Claude không tự mở Maps, Tripadvisor, Booking, trái với lệnh quét. */
+ * Không gắn các skill check-google*, check-tripadvisor*: chúng dặn Claude lập phiếu cho sale tự đọc, khác khuôn JSON của lệnh quét. */
 export const SCAN_PLATFORMS = [
   { key: "maps", label: "Google Maps" },
   { key: "website", label: "Website và PageSpeed" },
   { key: "facebook", label: "Facebook và Thư viện quảng cáo", skill: "doc-facebook" },
   { key: "instagram", label: "Instagram", skill: "doc-instagram" },
   { key: "tiktok", label: "TikTok", skill: "doc-tiktok" },
-  { key: "tripadvisor", label: "Tripadvisor" },
   { key: "ota", label: "Booking, Agoda" },
-  { key: "google", label: "Google, báo chí và SEO" },
+  { key: "google", label: "Google và báo chí" },
 ] as const;
 export type ScanPlatform = (typeof SCAN_PLATFORMS)[number]["key"];
 
@@ -23,7 +22,6 @@ const BY_CODE: [RegExp, ScanPlatform][] = [
   [/^FB-/, "facebook"],
   [/^IG-/, "instagram"],
   [/^(TT|TIKTOK)-/, "tiktok"],
-  [/^TRIP-/, "tripadvisor"],
   [/^OTA/, "ota"],
   [/^(SEO-|PRESS-|COMP-|ENTITY|BUDGET-)/, "google"],
 ];
@@ -38,13 +36,15 @@ export function platformOf(c: Pick<Criterion, "code" | "channel">): ScanPlatform
 
 /** App tự tính từ tiêu chí khác, không bắt Claude đọc. */
 const COMPUTED = new Set(["SEO-BL-RATIO", "BUDGET-SIGN"]);
-export const scanCriteria = (criteria: Criterion[]) => criteria.filter((c) => !COMPUTED.has(c.code));
+/** Anh Hoàng chốt 28/12: Claude không vào Tripadvisor, sale tự mở trang và nhập. */
+const byHand = (code: string) => code.startsWith("TRIP-");
+export const scanCriteria = (criteria: Criterion[]) => criteria.filter((c) => !COMPUTED.has(c.code) && !byHand(c.code));
+export const NO_OPEN = "Không mở Tripadvisor, Ahrefs, Semrush.";
 
 const POST_RATE = "Đếm bài trong 28 ngày gần nhất, không tính bài ghim, chia 4, ghi số bài mỗi tuần";
 const NINE = "Xem 9 bài gần nhất: màu, khung, chữ và kiểu ảnh có thống nhất không";
 const ADS = "Mở Thư viện quảng cáo của Meta, tìm đúng tên trang, quốc gia Việt Nam, xem có quảng cáo đang chạy không";
 const PHOTOS = "Xem khoảng 20 ảnh, kiểm có đủ 4 nhóm sản phẩm, không gian, nhân viên, khách hàng không";
-const SEO_TOOL = "Không có tài khoản đăng nhập sẵn thì để null, không tự đăng ký hay đăng nhập";
 
 const GUIDE: Record<string, string> = {
   "MAP-REV": "Đọc tổng số review trên hồ sơ, chỉ ghi số",
@@ -61,11 +61,6 @@ const GUIDE: Record<string, string> = {
   "MAP-COMPETE": "Tìm cùng ngành quanh địa chỉ khách, lấy số review của 5 nơi gần nhất, tính số giữa: từ 500 là cao, 100 đến 499 là trung bình, dưới 100 là thấp",
   AREA: "Xem địa chỉ và ngôn ngữ review để chọn nhóm khu vực",
   "LOCAL-NEED": "Xem loại hình trên Google Maps: khách phải tới tận nơi dùng dịch vụ thì là Có",
-  "TRIP-VERIFIED": "Hồ sơ còn mời chủ cơ sở nhận trang thì là chưa xác minh; chưa có trang cũng ghi Yếu",
-  "TRIP-RANK": "Đọc dòng xếp hạng \"#… trong số …\" ở khu vực, chỉ ghi số thứ hạng",
-  "TRIP-REV": "Đọc tổng số review, chỉ ghi số",
-  "TRIP-PHOTO": PHOTOS,
-  "TRIP-CARE": "Xem 10 review mới nhất có phản hồi của quản lý không và có ảnh mới của cơ sở không",
   "FB-FREQ": POST_RATE,
   "FB-ADS": ADS,
   "FB-STATUS": "Xem ngày bài gần nhất, ảnh bìa, giới thiệu và trả lời bình luận để chọn mức",
@@ -92,10 +87,6 @@ const GUIDE: Record<string, string> = {
   "WEB-OUTLINK": "Đếm link sang tên miền khác trên trang chủ không có rel nofollow, chỉ ghi số",
   "WEB-DESIGN": "Xem trang chủ và 2 trang dịch vụ trên khổ máy tính và điện thoại, chọn mức theo mô tả",
   ENTITY: "Tìm tên thương hiệu trong dấu ngoặc kép trên Google, đếm hồ sơ mạng xã hội và danh bạ đúng thương hiệu trong 2 trang đầu. Dưới 5 hồ sơ thì ghi số đó; từ 5 trở lên thì để null và ghi số đếm được ở khong_ro để sale kiểm, vì Google không hiện hết",
-  "SEO-DR": `Mở trang kiểm tra DR miễn phí ahrefs.com/website-authority-checker hoặc Ahrefs đã đăng nhập sẵn, chỉ ghi số. ${SEO_TOOL}`,
-  "SEO-AS": `Đọc Authority Score ở Semrush đã đăng nhập sẵn, chỉ ghi số. ${SEO_TOOL}`,
-  "SEO-TRAFFIC": `Đọc organic traffic mỗi tháng ở Semrush hoặc Ahrefs đã đăng nhập sẵn, chỉ ghi số. ${SEO_TOOL}`,
-  "SEO-BACKLINK": `Đọc tổng số backlink ở cùng công cụ vừa đọc traffic, chỉ ghi số. ${SEO_TOOL}`,
   "SEO-KW-RANK": "Tìm trên Google dịch vụ chính kèm thành phố của khách, xem website khách nằm ở vị trí nào",
   "PRESS-BIG": "Tìm tên thương hiệu trong dấu ngoặc kép trên Google Tin tức, đếm bài trên báo trung ương nói đúng thương hiệu, chỉ ghi số",
   "PRESS-LOCAL": "Cùng kết quả đó, đếm bài trên báo tỉnh và trang linkdo, chỉ ghi số",
@@ -108,9 +99,9 @@ export const howToRead = (c: Criterion) => GUIDE[c.code] ?? c.how;
 export const hasGuide = (code: string) => code in GUIDE || COMPUTED.has(code);
 
 /** Link nên có theo team, để Bước 1 nhắc sale. Thiếu thì Claude tự tìm theo tên. */
-export const TEAM_LINKS: Record<ServiceTeam, { need: ("mapsUrl" | "website" | "fanpage" | "instagram" | "tripadvisor" | "booking" | "agoda")[]; placeholder: string }> = {
+export const TEAM_LINKS: Record<ServiceTeam, { need: ("mapsUrl" | "website" | "fanpage" | "instagram" | "booking" | "agoda")[]; placeholder: string }> = {
   agency: {
-    need: ["mapsUrl", "fanpage", "website", "instagram", "tripadvisor"],
+    need: ["mapsUrl", "fanpage", "website", "instagram"],
     placeholder: "Google Maps, Fanpage, Website, Instagram, Tripadvisor; khách lưu trú thì thêm Booking, Agoda. Dán nhiều link một lần cũng được.",
   },
   x: {
