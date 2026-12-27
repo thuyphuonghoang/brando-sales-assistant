@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
-import { CHANNELS, parseLinks, type ChannelKey, type LinkRow } from "@/lib/links";
-import type { ClientInputs } from "@/lib/types";
+import { CHANNELS, channelLabel, parseLinks, type ChannelKey, type LinkRow } from "@/lib/links";
+import { TEAM_LINKS } from "@/lib/scan-guide";
+import type { ClientInputs, ServiceTeam } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -9,9 +10,10 @@ import { Textarea } from "@/components/ui/textarea";
 export const inputsToRows = (i: ClientInputs): LinkRow[] => CHANNELS.filter((c) => i[c.key]).map((c) => ({ value: i[c.key]!, channel: c.key }));
 
 /** Một ô dán nhiều link; app tự nhận kênh, link lạ thì sale chọn. */
-export function LinksEditor({ rows, onChange }: { rows: LinkRow[]; onChange: (rows: LinkRow[]) => void }) {
+export function LinksEditor({ rows, team, onChange }: { rows: LinkRow[]; team: ServiceTeam; onChange: (rows: LinkRow[]) => void }) {
   const [text, setText] = useState("");
   const used = new Set(rows.map((r) => r.channel));
+  const missing = TEAM_LINKS[team].need.filter((k) => !used.has(k)).map(channelLabel);
 
   const add = (value: string) => {
     const known = new Set(rows.map((r) => r.value));
@@ -33,7 +35,7 @@ export function LinksEditor({ rows, onChange }: { rows: LinkRow[]; onChange: (ro
           data-testid="links-input"
           rows={3}
           value={text}
-          placeholder="Website, Google Maps, Fanpage, TikTok, Instagram, Tripadvisor, Booking, Agoda. Dán nhiều link một lần cũng được."
+          placeholder={TEAM_LINKS[team].placeholder}
           onChange={(e) => setText(e.target.value)}
           onPaste={(e) => {
             if (!text.trim() && add(e.clipboardData.getData("text"))) e.preventDefault();
@@ -67,6 +69,9 @@ export function LinksEditor({ rows, onChange }: { rows: LinkRow[]; onChange: (ro
         </ul>
       )}
       {rows.some((r) => !r.channel) && <p className="text-xs text-destructive">Chọn kênh cho link app chưa nhận ra, hoặc bỏ link đó.</p>}
+      {rows.length > 0 && missing.length > 0 && (
+        <p className="text-xs text-muted-foreground" data-testid="missing-links">Chưa có link {missing.join(", ")}. Khách không có thì bỏ qua, Claude sẽ tự tìm theo tên.</p>
+      )}
     </div>
   );
 }

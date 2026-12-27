@@ -163,11 +163,11 @@ function siteSeoValue(c: Criterion, client: Client): Auto | null {
   }
 }
 
-/** Số của một tiêu chí: sales nhập, không có thì số app tự đo (nếu có). */
+/** Số của một tiêu chí: sales nhập, rồi số Claude quét, rồi số app tự đo (nếu có). */
 function numberOf(code: string, client: Client, auto: (code: string) => number | undefined): number | null {
   const typed = client.business?.criteria?.[code];
   if (typed && Number.isFinite(parseNum(typed))) return parseNum(typed);
-  return auto(code) ?? null;
+  return client.scan?.values?.[code]?.num ?? auto(code) ?? null;
 }
 
 /** Team X: tiêu chí suy từ Google News / Google (Serper), Maps và các tiêu chí khác. */
@@ -228,8 +228,9 @@ function brandValue(c: Criterion, client: Client): Auto | null {
       const tr = numberOf("SEO-TRAFFIC", client, auto);
       if (bl == null || !tr) return null;
       const r = Math.round((bl / tr) * 10) / 10;
-      const typed = (code: string) => !!client.business?.criteria?.[code]?.trim();
-      const from = typed("SEO-BACKLINK") && typed("SEO-TRAFFIC") ? "sales nhập" : typed("SEO-BACKLINK") || typed("SEO-TRAFFIC") ? "sales nhập và DataForSEO" : "DataForSEO";
+      const source = (code: string) => (client.business?.criteria?.[code]?.trim() ? "sales nhập" : client.scan?.values?.[code]?.num != null ? "Claude quét" : "DataForSEO");
+      const used = [source("SEO-BACKLINK"), source("SEO-TRAFFIC")];
+      const from = ["sales nhập", "Claude quét", "DataForSEO"].filter((x) => used.includes(x)).join(" và ");
       return { num: r, value: `${r} backlink / 1 traffic`, evidence: `Tính từ ${fmtInt(bl)} backlink và ${fmtInt(tr)} traffic (${from})` };
     }
     case "LOCAL-NEED": {

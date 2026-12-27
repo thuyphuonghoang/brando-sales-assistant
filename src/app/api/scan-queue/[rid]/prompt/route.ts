@@ -1,4 +1,5 @@
 import { buildScanPrompt } from "@/lib/scan";
+import { scanCriteria } from "@/lib/scan-guide";
 import { requireUser } from "@/server/auth";
 import { loadCatalog } from "@/server/google/sheets";
 import { adminDb } from "@/server/firebase-admin";
@@ -15,5 +16,5 @@ export const POST = handle(async (_req: Request, ctx: RouteContext<"/api/scan-qu
   const [{ criteria }, config] = await Promise.all([loadCatalog(request.serviceTeam), loadScanConfig()]);
   await adminDb().collection("scanQueue").doc(rid).update({ promptCopiedAt: Date.now(), promptPaused: config.pausedPlatforms });
   await logActivity(client.id, user.uid, user.displayName, "Sao chép lệnh quét cho Claude");
-  return { prompt: buildScanPrompt(client, criteria, request.serviceTeam, config.pausedPlatforms), criteria: criteria.length, paused: config.pausedPlatforms };
+  return { prompt: buildScanPrompt(client, criteria, request.serviceTeam, config.pausedPlatforms), criteria: scanCriteria(criteria).length, paused: config.pausedPlatforms };
 });

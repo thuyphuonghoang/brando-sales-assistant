@@ -664,3 +664,34 @@ test("11. Đi hết 5 bước: dán link → Claude trên PC quét → kiểm �
   await expect(page.getByTestId("step-4")).toContainText("Cần xem lại");
   await pc.context().close();
 });
+
+test("12. Bước 1 tách theo team: sales thấy team của mình, admin chọn team cho khách, lệnh quét đúng tiêu chí team đó", async ({ page, browser }) => {
+  await syncAsAdmin(browser);
+  const sales = await newUserPage(browser, "sales1@brando.vn", "Sales Một");
+  await sales.goto("/clients");
+  await sales.getByRole("button", { name: "+ Khách hàng mới" }).click();
+  await expect(sales.getByTestId("new-client-team")).toContainText("Team Agency");
+  await expect(sales.getByLabel("Team tư vấn *")).toHaveCount(0);
+
+  await login(page, "admin@brando.vn", "Quản Trị");
+  const name = unique("Nha khoa Team X");
+  await page.goto("/clients");
+  await page.getByRole("button", { name: "+ Khách hàng mới" }).click();
+  await page.getByLabel("Team tư vấn *").selectOption("x");
+  await page.getByLabel("Tên doanh nghiệp *").fill(name);
+  await page.getByLabel("Ngành *").selectOption("F&B");
+  await page.getByTestId("links-input").fill("facebook.com/nhakhoax");
+  await page.getByTestId("links-input").blur();
+  await expect(page.getByTestId("missing-links")).toContainText("Website, Google Maps");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/chon-team.png` });
+  await page.getByRole("button", { name: "Tạo hồ sơ và gửi Claude quét" }).click();
+  await page.waitForURL("**/clients/*?step=2");
+  await expect(page.getByTestId("client-team")).toHaveText("Team X");
+  await page.getByTestId("step-1").click();
+  await expect(page.getByTestId("links-team")).toContainText("Team X");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/buoc-1-team.png` });
+  const id = new URL(page.url()).pathname.split("/").pop()!;
+  const queued = (await db.collection("scanQueue").where("clientId", "==", id).get()).docs[0];
+  expect(queued.data().serviceTeam).toBe("x");
+  await queued.ref.update({ status: "cancelled" });
+});

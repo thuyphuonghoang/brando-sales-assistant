@@ -16,6 +16,8 @@ const Body = z
     allowDuplicate: z.boolean().optional(),
     /** Tạo xong thì đưa khách vào Hàng chờ quét luôn. */
     scan: z.boolean().optional(),
+    /** Chỉ admin chọn được; người khác thì khách theo team của họ. */
+    serviceTeam: z.enum(["agency", "x"]).optional(),
     inputs: InputsSchema,
   })
   .refine((b) => Object.values(b.inputs).some((v) => v && v.trim() !== ""), {
@@ -58,6 +60,7 @@ export const POST = handle(async (req: Request) => {
     ownerName: user.displayName,
     collaboratorIds: [],
     teamId: user.teamId,
+    ...(user.role === "admin" && body.serviceTeam ? { serviceTeam: body.serviceTeam } : {}),
     status: "research",
     sections: { company_info: {}, online_presence: {}, competitors: {}, industry_notes: {}, meeting_notes: {} },
     business: {},

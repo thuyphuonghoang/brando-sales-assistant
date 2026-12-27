@@ -233,6 +233,8 @@ export interface Client {
   ownerName: string;
   collaboratorIds: string[];
   teamId: string;
+  /** Admin chọn team cho khách lúc tạo hồ sơ. Không có thì khách theo team của người phụ trách. Chỉ server ghi. */
+  serviceTeam?: ServiceTeam;
   status: ClientStatus;
   /** Các section cộng tác — mỗi field lưu riêng bằng update dotted-path. */
   sections: {

@@ -3,7 +3,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { rowsToInputs } from "@/lib/links";
-import type { Client } from "@/lib/types";
+import { SERVICE_TEAM_LABELS, type Client } from "@/lib/types";
+import { useClientTeam } from "@/hooks/firestore";
 import { useClientQueue } from "@/hooks/scan-queue";
 import { isOpen } from "@/lib/scan-queue";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ import { Panel } from "./panel";
 /** Bước 1: link thương hiệu. Lưu xong thì gửi quét ngay. */
 export function StepLinks({ client, go }: { client: Client; go: (n: 2) => void }) {
   const [rows, setRows] = useState(() => inputsToRows(client.inputs));
+  const team = useClientTeam(client);
   const [busy, setBusy] = useState(false);
   const scanning = useClientQueue(client.id).some((r) => r.kind === "scan" && isOpen(r));
   const inputs = rowsToInputs(rows);
@@ -35,7 +37,10 @@ export function StepLinks({ client, go }: { client: Client; go: (n: 2) => void }
 
   return (
     <Panel title="Link thương hiệu" hint="Link càng đúng thì Claude càng ít nhầm sang thương hiệu trùng tên.">
-      <LinksEditor rows={rows} onChange={setRows} />
+      <p className="text-sm" data-testid="links-team">
+        Claude quét theo tiêu chí của <strong>{SERVICE_TEAM_LABELS[team]}</strong>.
+      </p>
+      <LinksEditor rows={rows} team={team} onChange={setRows} />
       <div className="flex flex-wrap items-center gap-2">
         {scanning ? (
           <>

@@ -6,7 +6,7 @@ import { collection, query, where, type Query } from "firebase/firestore";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { firebase } from "@/lib/firebase/client";
-import { CLIENT_STATUS_LABELS, isApproved, type Client, type ClientStatus } from "@/lib/types";
+import { CLIENT_STATUS_LABELS, isApproved, SERVICE_TEAM_LABELS, SERVICE_TEAMS, type Client, type ClientStatus, type ServiceTeam } from "@/lib/types";
 import { reminderFor } from "@/lib/follow-up";
 import { rowsToInputs, type LinkRow } from "@/lib/links";
 import { STEPS } from "@/lib/assistant";
@@ -241,6 +241,9 @@ function NewClientDialog({
   industries: string[];
 }) {
   const router = useRouter();
+  const { user } = useAuth();
+  const [picked, setPicked] = useState<ServiceTeam | null>(null);
+  const team = picked ?? user?.serviceTeam ?? "agency";
   const [name, setName] = useState("");
   const [industry, setIndustry] = useState("");
   const [rows, setRows] = useState<LinkRow[]>([]);
@@ -254,7 +257,7 @@ function NewClientDialog({
   const create = async (allowDuplicate: boolean) => {
     setBusy(true);
     try {
-      const { id } = await api<{ id: string }>("/api/clients", "POST", { name, industry: finalIndustry, inputs: rowsToInputs(rows), allowDuplicate, scan: true });
+      const { id } = await api<{ id: string }>("/api/clients", "POST", { name, industry: finalIndustry, inputs: rowsToInputs(rows), allowDuplicate, scan: true, ...(user?.role === "admin" ? { serviceTeam: team } : {}) });
       setDuplicate(null);
       onOpenChange(false);
       router.push(`/clients/${id}?step=2`);
@@ -278,6 +281,22 @@ function NewClientDialog({
           <DialogTitle>Khách hàng mới</DialogTitle>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-3">
+          {user?.role === "admin" ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="c-team">Team tư vấn *</Label>
+              <select id="c-team" className="w-full rounded-md border bg-background px-2 py-2 text-sm" value={team} onChange={(e) => setPicked(e.target.value as ServiceTeam)}>
+                {SERVICE_TEAMS.map((t) => (
+                  <option key={t} value={t}>
+                    {SERVICE_TEAM_LABELS[t]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <p className="text-sm" data-testid="new-client-team">
+              Khách của <strong>{SERVICE_TEAM_LABELS[team]}</strong>. Claude quét và chấm theo tiêu chí của team này.
+            </p>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="c-name">Tên doanh nghiệp *</Label>
             <Input
@@ -322,6 +341,7 @@ function NewClientDialog({
           </div>
           <LinksEditor
             rows={rows}
+            team={team}
             onChange={(r) => {
               setRows(r);
               setDuplicate(null);

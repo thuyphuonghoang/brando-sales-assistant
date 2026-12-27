@@ -1,7 +1,7 @@
 // Nhịp làm việc của Claude trên PC công ty (anh Hoàng chốt 28/12): 5 phút xem Hàng chờ một lần; làm xong một yêu cầu thì
 // 1 phút sau xem tiếp, còn thì làm, hết thì quay về nhịp 5 phút. Thuần logic, dùng chung server và trang /runner.
 import { SCAN_PLATFORMS } from "./scan";
-import type { Client, RunnerState, ScanRequest } from "./types";
+import { SERVICE_TEAM_LABELS, type Client, type RunnerState, type ScanRequest } from "./types";
 
 const MIN = 60_000;
 export const RUNNER = {
@@ -39,11 +39,11 @@ export function runnerSetupPrompt(url: string): string {
 }
 
 /** Lệnh cho một câu hỏi thêm của sale. */
-export function buildQuestionPrompt(client: Client, r: Pick<ScanRequest, "question">, paused: string[]): string {
+export function buildQuestionPrompt(client: Client, r: Pick<ScanRequest, "question" | "serviceTeam">, paused: string[]): string {
   const links = Object.entries(client.inputs ?? {}).filter(([k, v]) => v && k !== "taxCode");
   const off = SCAN_PLATFORMS.filter((p) => paused.includes(p.key)).map((p) => p.label);
   return [
-    `Bạn là nhân viên research của Brando. Trả lời câu hỏi của sale về khách ${client.name}, ngành ${client.industry || "chưa rõ"}.`,
+    `Bạn là nhân viên research của Brando. Trả lời câu hỏi của sale về khách ${client.name}, ngành ${client.industry || "chưa rõ"}, ${SERVICE_TEAM_LABELS[r.serviceTeam]}.`,
     "",
     `Câu hỏi: ${r.question ?? ""}`,
     "",
