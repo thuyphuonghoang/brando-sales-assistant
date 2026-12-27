@@ -171,3 +171,11 @@ describe("công tắc hàng chờ quét", () => {
     await assertFails(getDocs(collection(as("admin", "admin@brando.vn"), "clients", "c1", "scanRuns")));
   });
 });
+
+describe("cẩm nang bán hàng", () => {
+  it("chỉ server đọc ghi, kể cả admin", async () => {
+    await assertFails(getDoc(doc(as("admin", "admin@brando.vn"), "handbook", "d1")));
+    await assertFails(setDoc(doc(as("admin", "admin@brando.vn"), "handbook", "d1"), { title: "x" }));
+    await assertFails(getDocs(collection(as("sales1", "sales1@brando.vn"), "handbook")));
+  });
+});
