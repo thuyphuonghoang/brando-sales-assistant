@@ -10,6 +10,7 @@ export const priceRows = [
   ["ADS-GG", "Quảng cáo Google", "Quảng cáo", "Quản lý chiến dịch Google Ads (chưa gồm ngân sách)", "tháng", "6.500.000", "2026-01-01"],
   ["WEB-LP", "Landing page", "Website", "Landing page chuyển đổi, tối ưu di động", "trang", "12.000.000", "2026-01-01"],
   ["VIDEO-SHORT", "Video ngắn", "Nội dung", "Video dọc 30–60 giây cho TikTok/Reels", "video", "2.500.000", "2026-01-01"],
+  ["KOC-VN", "KOC nội địa", "KOC", "Báo giá theo từng KOC", "người", "0", "2026-01-01"],
   ["BRAND-ID", "Bộ nhận diện thương hiệu", "Thương hiệu", "Logo, màu sắc, font, hướng dẫn sử dụng", "bộ", "25.000.000", "2026-01-01"],
 ];
 
@@ -134,4 +135,16 @@ export const xPackageRows = [
   ["X1-C", "X1", "Cơ bản", "KW-50", "Nghiên cứu bộ 50 từ khóa", 1, 1200000, 1200000],
   ["X1-C", "X1", "Cơ bản", "GP", "Guest post phù hợp chủ đề", 5, 900000, 4500000],
   ["X1-C", "X1", "Cơ bản", "PRESS-LOCAL", "Báo tỉnh / linkdo", 1, 1600000, 1600000],
+];
+
+export const questionRows = [
+  ["#", "Câu hỏi cho khách", "Kiểu trả lời", "Dùng để"],
+  ["1", "Mục tiêu 1-3 tháng tới của anh/chị là gì?", "Chọn: Thêm khách local / Thêm khách du lịch / Tăng đặt bàn", "Mục tiêu ngắn hạn"],
+  ["4", "Ngân sách marketing dự kiến mỗi tháng?", "Chọn: Dưới 7 triệu / 7-10 / 10-20", "Chọn mức gói"],
+  ["8", "Khó khăn lớn nhất hiện tại?", "Tự do", "Phần Vấn đề trong bài tư vấn"],
+];
+
+export const xQuestionRows = [
+  ["#", "Câu hỏi cho khách", "Kiểu trả lời", "Dùng để"],
+  ["7", "Từ khóa anh/chị muốn khách tìm thấy mình là gì?", "Tự do, 3 - 5 từ khóa", "Nghiên cứu từ khóa"],
 ];

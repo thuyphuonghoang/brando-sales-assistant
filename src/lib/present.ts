@@ -3,9 +3,13 @@
 // không thể lọt ra HTML.
 import { applyMeasured, measuredNumbers } from "./scorecard";
 import { defaultIndustries } from "./sheets-parse";
+import { scanPending } from "./scan";
 import { evaluateCriteria } from "./standard";
-import { allowedNumberSet, sanitizeText, scoreFromScorecard } from "./stats-guard";
-import type { AssessmentDoc, Client, Criterion, StatItem } from "./types";
+import { allowedNumberSet, findDisallowedNumbers, sanitizeText, scoreFromScorecard } from "./stats-guard";
+import { clientFlow, type FlowCatalog } from "./client-flow";
+import { goalLabel } from "./goals";
+import { SOLUTION_PARTS } from "./solution";
+import type { AssessmentDoc, Client, ServiceTeam, StatItem } from "./types";
 
 export interface PresentationData {
   clientName: string;
@@ -15,9 +19,37 @@ export interface PresentationData {
   place: { rating?: number; reviewCount?: number; photoCount?: number; category?: string } | null;
   competitors: { name: string; rating?: number; reviewCount?: number; photoCount?: number }[];
   competitorComparison: string;
+  /** Bài giải pháp của Bước 4, mỗi phần nhiều dòng. Rỗng khi sale chưa chọn mục tiêu. */
+  goal: string | null;
+  solution: { label: string; lines: string[] }[];
   problems: { title: string; detail: string }[];
   opportunities: string[];
   stats: { text: string; source_name: string; source_url: string; year: number | string }[];
+}
+
+type PresentCatalog = FlowCatalog & { stats: StatItem[]; team: ServiceTeam };
+
+/**
+ * Bài giải pháp sale trình bày. Câu app soạn giữ nguyên (số lấy từ số đo và Bộ chuẩn); câu sale tự thêm mà có số không
+ * nằm trong số đo, Bộ chuẩn hay thư viện STATS thì bỏ, để không trình bày số chưa có nguồn.
+ */
+function solutionFor(client: Client, catalog: PresentCatalog): Pick<PresentationData, "goal" | "solution"> {
+  const { goal, drafted, results } = clientFlow(client, catalog.team, catalog);
+  if (!goal || !drafted) return { goal: null, solution: [] };
+  const known = [...Object.values(drafted), ...measuredNumbers(results)].map((value) => ({ value, stat_text: "" }) as StatItem);
+  const allowed = allowedNumberSet([...catalog.stats, ...known]);
+  const own = client.business?.solution ?? {};
+  return {
+    goal: goalLabel(goal),
+    solution: SOLUTION_PARTS.map(({ key, label }) => ({
+      label,
+      lines: (own[key]?.trim() || drafted[key])
+        .split("\n")
+        // Bỏ dấu đầu dòng và số thứ tự: trang trình bày tự đánh dấu.
+        .map((l) => l.replace(/^\s*(?:[-•]|\d{1,2}[.)])\s+/, "").trim())
+        .filter((l) => l && findDisallowedNumbers(l, allowed).length === 0),
+    })).filter((p) => p.lines.length > 0),
+  };
 }
 
 /**
@@ -25,7 +57,7 @@ export interface PresentationData {
  * Chỉ giữ câu có số nằm trong thư viện STATS hoặc trong chính số đo của khách. Nhận định ngắn, mục cần xác nhận và lý do
  * không đọc được là ghi chú nội bộ, không đưa ra đây.
  */
-function fromScan(client: Client, catalog: { criteria: Criterion[]; stats: StatItem[] }): Pick<PresentationData, "score" | "scorecard" | "problems"> {
+function fromScan(client: Client, catalog: PresentCatalog): Pick<PresentationData, "score" | "scorecard" | "problems"> {
   const measured = evaluateCriteria(catalog.criteria, client);
   const checklist = catalog.criteria.length ? (defaultIndustries(catalog.criteria)[0]?.checklist ?? []) : [];
   const rows = applyMeasured(
@@ -47,10 +79,11 @@ function fromScan(client: Client, catalog: { criteria: Criterion[]; stats: StatI
 export function toPresentation(
   client: Client,
   assessment: AssessmentDoc | null,
-  catalog?: { criteria: Criterion[]; stats: StatItem[] },
+  catalog?: PresentCatalog,
 ): PresentationData {
   const a = assessment ? (assessment.edited ?? assessment.ai) : null;
-  const scan = !a && client.scan && catalog ? fromScan(client, catalog) : null;
+  const scan = !a && client.scan && !scanPending(client) && catalog ? fromScan(client, catalog) : null;
+  const plan = catalog && !scanPending(client) ? solutionFor(client, catalog) : { goal: null, solution: [] };
   return {
     clientName: client.name,
     industry: client.industry,
@@ -71,7 +104,8 @@ export function toPresentation(
       photoCount: c.photoCount,
     })),
     competitorComparison: a?.competitorComparison ?? "Không rõ",
-    problems: a ? a.problems.map((p) => ({ title: p.title, detail: p.detail })) : (scan?.problems ?? []),
+    ...plan,
+    problems: a ? a.problems.map((p) => ({ title: p.title, detail: p.detail })) : plan.solution.length ? [] : (scan?.problems ?? []),
     opportunities: a ? [...a.opportunities] : [],
     stats: a
       ? a.stats.map((s) => ({ text: s.text, source_name: s.source_name, source_url: s.source_url, year: s.year }))

@@ -20,21 +20,21 @@ export type ScanPlatform = (typeof SCAN_PLATFORMS)[number]["key"];
 function links(client: Client): Record<ScanPlatform, string | undefined> {
   const i = client.inputs ?? {};
   const o = client.otaHints;
-  const ota = [o?.booking?.url, o?.agoda?.url].filter(Boolean).join(" ; ");
+  const ota = [i.booking || o?.booking?.url, i.agoda || o?.agoda?.url].filter(Boolean).join(" ; ");
   return {
     maps: i.mapsUrl || client.place?.googleMapsUri,
     website: i.website || client.place?.website,
     facebook: i.fanpage,
     instagram: i.instagram,
     tiktok: i.tiktok,
-    tripadvisor: o?.tripadvisor?.url,
+    tripadvisor: i.tripadvisor || o?.tripadvisor?.url,
     ota: ota || undefined,
   };
 }
 
 function checklistLine(c: Criterion): string {
   const levels = [c.weak && `Yếu: ${c.weak}`, c.mid && `Trung bình: ${c.mid}`, c.strong && `Mạnh: ${c.strong}`].filter(Boolean).join(" · ");
-  return `- ${c.code} (${c.channel}): ${c.label}.${c.how ? ` Cách đọc: ${c.how}.` : ""}${levels ? ` ${levels}.` : ""}`;
+  return `- ${c.code} (${c.channel}): ${c.label}.${c.how ? ` Cách đọc: ${c.how}.` : ""}${levels ? ` ${levels}.` : ""}${/phân loại/i.test(c.note) ? ` ${c.note}.` : ""}`;
 }
 
 export const RESULT_TEMPLATE = `{
@@ -75,7 +75,7 @@ export function buildScanPrompt(client: Client, criteria: Criterion[], team: Ser
     "4. Gặp kiểm tra người thật hoặc bị đăng xuất thì dừng nền tảng đó và báo tôi.",
     "5. Chỉ mở trang mà tiêu chí cần.",
     "6. Không ghi tên hay thông tin của người bình luận, người theo dõi.",
-    `7. Đọc số theo checklist của ${teamLabel} dưới đây. Số rút gọn như 1,2K ghi nguyên văn. Không chắc thì để gia_tri là null và ghi lý do ở khong_ro, không đoán.`,
+    `7. Đọc số theo checklist của ${teamLabel} dưới đây. Số rút gọn như 1,2K ghi nguyên văn. Không chắc thì để gia_tri là null và ghi lý do ở khong_ro, không đoán. Tiêu chí có ngưỡng bằng chữ thì gia_tri ghi Yếu, Trung bình hoặc Mạnh, đúng mức có mô tả khớp với điều vừa thấy; tiêu chí phân loại thì ghi đúng một nhóm trong checklist.`,
     ...(skills.length ? [`8. Khi quét, làm theo skill trên tài khoản này nếu có: ${skills.join(", ")}.`] : []),
     "",
     `Checklist ${teamLabel} (mã tiêu chí, cách đọc và ngưỡng):`,
@@ -189,6 +189,15 @@ export function parseScanResult(text: string, criteria: Criterion[], clientName?
       needsConfirm: p.data.can_sale_xac_nhan.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).filter((x) => x.trim()),
     },
   };
+}
+
+/**
+ * Kết quả chưa được sale xác nhận đúng thương hiệu: do Claude trên PC tự nộp, hoặc Claude ghi điểm cần xác nhận.
+ * Chưa xác nhận thì chưa sang Bước 3 và không đưa ra trang trình bày cho khách.
+ */
+export function scanPending(client: Pick<Client, "scan" | "business">): boolean {
+  const s = client.scan;
+  return !!s && (!!s.auto || s.needsConfirm.length > 0) && client.business?.scanConfirmed !== s.requestId;
 }
 
 function fold(s: string) {

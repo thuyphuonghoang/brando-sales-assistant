@@ -1,6 +1,6 @@
 // Chuyển dữ liệu thô từ Google Sheets (mảng các hàng) thành object catalog.
 // Hàng đầu tiên là tiêu đề cột; tên cột không phân biệt hoa thường/khoảng trắng.
-import type { CaseDef, ChecklistItem, Criterion, Industry, PriceItem, RuleRow, StandardPackage, StatItem } from "./types";
+import type { CaseDef, ChecklistItem, Criterion, Industry, NeedQuestion, PriceItem, RuleRow, StandardPackage, StatItem } from "./types";
 
 type Row = (string | number | null | undefined)[];
 
@@ -164,6 +164,7 @@ export function parseCases(rows: Row[]): CaseDef[] {
       goal: cell(r, t.col("muc-tieu-tu-van")),
       situation: cell(r, t.col("hien-trang")),
       problem: cell(r, t.col("van-de")),
+      ...(cell(r, t.col("nguyen-nhan")) ? { cause: cell(r, t.col("nguyen-nhan")) } : {}),
       why: cell(r, t.col("vi-sao-chon-giai-phap")),
       result: cell(r, t.col("ket-qua-ky-vong")),
       longTerm: cell(r, t.col("hieu-qua-dai-han")),
@@ -278,8 +279,28 @@ export function parseCriteria(rows: Row[]): Criterion[] {
       note: cell(r, t.col("ghi-chu")),
       scored: parseScored(cell(r, t.col("tinh-diem"))),
       weight: parseWeight(cell(r, t.col("trong-so"))),
+      ...(cell(r, t.col("muc-tieu")) ? { goals: cell(r, t.col("muc-tieu")) } : {}),
     }))
     .filter((c) => c.code);
+}
+
+/** Tab "Câu hỏi nhu cầu": # | Câu hỏi cho khách | Kiểu trả lời | Dùng để. Ngân sách hỏi cho cả đợt (đã duyệt), không theo tháng. */
+export function parseQuestions(rows: Row[]): NeedQuestion[] {
+  const t = findTable(rows, ["cau-hoi", "kieu-tra-loi"]);
+  if (!t) return [];
+  return bodyRows(rows, t.at, false)
+    .map((r, i) => {
+      const text = cell(r, t.col("cau-hoi"));
+      const kind = cell(r, t.col("kieu-tra-loi"));
+      const list = kind.replace(/^chọn( nhiều)?\s*:/i, "");
+      return {
+        id: `q${cell(r, 0) || i + 1}`,
+        text: /ngân sách/i.test(text) ? text.replace(/mỗi tháng/i, "cho cả đợt triển khai") : text,
+        options: list.includes("/") ? list.split("/").map((s) => s.trim()).filter(Boolean) : [],
+        use: cell(r, t.col("dung-de")),
+      };
+    })
+    .filter((q) => q.text);
 }
 
 /** Cột "Tính điểm": "Không", "Ko", "No", "0", "x" → false; còn lại (kể cả trống) → true. */

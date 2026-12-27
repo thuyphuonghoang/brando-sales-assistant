@@ -22,9 +22,11 @@ interface Props {
   type?: "text" | "number";
   placeholder?: string;
   hint?: string;
+  /** Ẩn nhãn nguồn "Sales nhập" ở màn hình mà mọi ô đều do sale nhập. */
+  plain?: boolean;
 }
 
-export function EditableField({ clientId, path, label, value, locks, multiline, type = "text", placeholder, hint }: Props) {
+export function EditableField({ clientId, path, label, value, locks, multiline, type = "text", placeholder, hint, plain }: Props) {
   const { user } = useAuth();
   const { acquire, release, save } = useFieldActions(clientId);
   const remote = value == null ? "" : String(value);
@@ -119,7 +121,7 @@ export function EditableField({ clientId, path, label, value, locks, multiline, 
               </Button>
             </span>
           )}
-          <SourceBadge source="Sales nhập" />
+          {!plain && <SourceBadge source="Sales nhập" />}
         </div>
       </div>
       {multiline ? (

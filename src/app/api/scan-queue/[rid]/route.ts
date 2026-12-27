@@ -1,17 +1,19 @@
 import { z } from "zod";
+import { RUNNER } from "@/lib/runner";
 import { canCancel, canMove, canRun } from "@/lib/scan-queue";
 import type { ScanRequest, ScanStatus } from "@/lib/types";
 import { HttpError, requireUser } from "@/server/auth";
 import { adminDb } from "@/server/firebase-admin";
 import { handle } from "@/server/http";
 import { logActivity } from "@/server/mail";
+import { saveRunnerState } from "@/server/scan";
 
 const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("start") }),
   z.object({ action: z.literal("cancel") }),
   z.object({ action: z.literal("requeue") }),
-  z.object({ action: z.literal("fail"), note: z.string().trim().min(3).max(1000) }),
-  z.object({ action: z.literal("answer"), answer: z.string().trim().min(1).max(4000) }),
+  z.object({ action: z.literal("fail"), note: z.string().trim().min(3).max(1000), auto: z.boolean().optional() }),
+  z.object({ action: z.literal("answer"), answer: z.string().trim().min(1).max(4000), auto: z.boolean().optional() }),
 ]);
 
 const TARGET: Record<z.infer<typeof Body>["action"], ScanStatus> = {
@@ -62,6 +64,9 @@ export const POST = handle(async (req: Request, ctx: RouteContext<"/api/scan-que
     tx.update(ref, patch);
     return r;
   });
+
+  // Claude trên PC xong một yêu cầu: 1 phút sau xem Hàng chờ tiếp.
+  if ("auto" in body && body.auto) await saveRunnerState({ lastDoneAt: Date.now(), nextCheckAt: Date.now() + RUNNER.afterDoneMs });
 
   const what: Record<string, string> = {
     start: "Người chạy bắt đầu quét",

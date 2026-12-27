@@ -3,27 +3,23 @@ import { findDuplicate, nameKey } from "@/lib/duplicates";
 import type { Client } from "@/lib/types";
 import { HttpError, requireUser } from "@/server/auth";
 import { adminDb } from "@/server/firebase-admin";
+import { InputsSchema } from "@/server/client-inputs";
 import { handle } from "@/server/http";
 import { logActivity } from "@/server/mail";
+import { enqueueScan } from "@/server/scan";
 
-const url = z.string().trim().max(500).optional().or(z.literal(""));
 const Body = z
   .object({
     name: z.string().trim().min(2).max(200),
     industry: z.string().trim().min(1).max(200),
     /** Sales đã xem cảnh báo trùng và xác nhận đây là khách khác. */
     allowDuplicate: z.boolean().optional(),
-    inputs: z.object({
-      website: url,
-      mapsUrl: url,
-      fanpage: url,
-      taxCode: z.string().trim().max(20).optional().or(z.literal("")),
-      tiktok: url,
-      instagram: url,
-    }),
+    /** Tạo xong thì đưa khách vào Hàng chờ quét luôn. */
+    scan: z.boolean().optional(),
+    inputs: InputsSchema,
   })
   .refine((b) => Object.values(b.inputs).some((v) => v && v.trim() !== ""), {
-    message: "Cần ít nhất một trong: website, Google Maps, fanpage, mã số thuế, TikTok, Instagram",
+    message: "Cần ít nhất một link của khách hoặc mã số thuế",
     path: ["inputs"],
   });
 
@@ -73,5 +69,6 @@ export const POST = handle(async (req: Request) => {
   };
   await ref.set(client);
   await logActivity(ref.id, user.uid, user.displayName, "Tạo hồ sơ khách hàng");
+  if (body.scan) await enqueueScan(user, client);
   return { id: ref.id };
 });

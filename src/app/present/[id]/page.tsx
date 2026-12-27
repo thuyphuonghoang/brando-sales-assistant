@@ -23,7 +23,8 @@ export default async function PresentPage({ params }: PageProps<"/present/[id]">
   const snap = await adminDb().collection("clients").doc(id).collection("assessment").doc("current").get();
   const assessment = snap.exists ? (snap.data() as AssessmentDoc) : null;
   // Chưa có nhận định Gemini thì lấy điểm và vấn đề từ kết quả Claude quét, chấm theo team của khách.
-  const catalog = !assessment && client.scan ? await loadCatalog(await loadClientTeam(client, user)) : undefined;
+  const team = await loadClientTeam(client, user);
+  const catalog = (!assessment && client.scan) || client.business?.goal ? { ...(await loadCatalog(team)), team } : undefined;
   const data = toPresentation(client, assessment, catalog);
   const hasComparison = !!data.place || data.competitors.length > 0 || data.competitorComparison !== "Không rõ";
 
@@ -96,6 +97,29 @@ export default async function PresentPage({ params }: PageProps<"/present/[id]">
           </div>
           <p className="mt-3 text-neutral-700">{data.competitorComparison}</p>
           <p className="mt-1 text-xs text-neutral-400">Nguồn: Google Maps (Google Places API)</p>
+        </section>
+      )}
+
+      {data.solution.length > 0 && (
+        <section data-testid="present-solution">
+          <h2 className="mb-1 text-xl font-semibold">Hướng phát triển đề xuất</h2>
+          <p className="mb-4 text-neutral-600">Mục tiêu: {data.goal}</p>
+          <div className="divide-y rounded-2xl border">
+            {data.solution.map((p) => (
+              <div key={p.label} className="grid gap-2 p-5 sm:grid-cols-[12rem_1fr]">
+                <h3 className="font-semibold text-[#fd5115]">{p.label}</h3>
+                {p.lines.length === 1 ? (
+                  <p>{p.lines[0]}</p>
+                ) : (
+                  <ul className="list-disc space-y-1 pl-5">
+                    {p.lines.map((l, i) => (
+                      <li key={i}>{l}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))}
+          </div>
         </section>
       )}
 

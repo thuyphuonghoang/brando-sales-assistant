@@ -89,7 +89,7 @@ describe("luồng dữ liệu", () => {
 
 describe("trình bày từ kết quả Claude quét", () => {
   it("có điểm và vấn đề, bỏ câu có số không đo được, không lộ ghi chú nội bộ", () => {
-    const p = toPresentation(client({ scan: scan() }), null, { criteria, stats: [] });
+    const p = toPresentation(client({ scan: scan(), business: { scanConfirmed: scan().requestId } }), null, { criteria, stats: [], cases: [], packages: [], prices: [], team: "agency" });
     expect(p.score).toBe(50);
     expect(p.scorecard.map((r) => r.result).sort()).toEqual(["Chưa đạt", "Đạt"]);
     expect(p.problems).toEqual([{ title: "Mới có 50 review", detail: "Xin review sau mỗi hoá đơn." }]);

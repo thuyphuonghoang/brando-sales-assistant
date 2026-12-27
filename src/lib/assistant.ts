@@ -1,0 +1,89 @@
+// Trợ lý hỏi đáp ở từng bước: thuần logic, dùng chung server và trình duyệt.
+// Gói Gemini miễn phí cho Google dùng dữ liệu gửi lên, nên chỉ gửi: bước đang mở, team, mục tiêu, mã case, mức
+// Yếu/Trung bình/Mạnh và Bộ chuẩn (kèm bảng giá, anh Hoàng đã chốt). Không gửi tên, số điện thoại, link, ghi chú của khách.
+import { goalLabel } from "./goals";
+import { SERVICE_TEAM_LABELS, type CaseDef, type Client, type Criterion, type CriterionResult, type GoalKey, type PriceItem, type ServiceTeam, type StandardPackage } from "./types";
+
+export const STEPS = [
+  { n: 1, label: "Link thương hiệu", short: "Link" },
+  { n: 2, label: "Kết quả Research", short: "Research" },
+  { n: 3, label: "Nhận định và mục tiêu", short: "Nhận định" },
+  { n: 4, label: "Giải pháp cho sale", short: "Giải pháp" },
+  { n: 5, label: "Báo giá và theo dõi khách", short: "Báo giá" },
+] as const;
+export type StepNo = (typeof STEPS)[number]["n"];
+
+export const SUGGESTED: Record<StepNo, string[]> = {
+  1: ["Cần dán những link nào để chấm đủ tiêu chí?", "Bộ chuẩn chấm gì trên Google Maps?"],
+  2: ["Mục Yếu nào nên nói với khách trước?", "Giải thích điểm tốc độ website cho khách thế nào?"],
+  3: ["Mục tiêu này nên ưu tiên tiêu chí nào?", "Nên hỏi khách thêm gì trước khi tư vấn?"],
+  4: ["Trình bày giải pháp này cho khách thế nào?", "Khách hỏi vì sao làm kênh này trước thì trả lời sao?"],
+  5: ["Khách chê đắt thì nên nói gì?", "Hai gói đang gợi ý khác nhau chỗ nào?"],
+};
+
+export interface AssistantContext {
+  step: StepNo;
+  team: ServiceTeam;
+  goal: GoalKey | null;
+  caseCode: string | null;
+  results: Pick<CriterionResult, "code" | "level">[];
+}
+export interface Knowledge {
+  criteria: Criterion[];
+  cases: CaseDef[];
+  packages: StandardPackage[];
+  prices: PriceItem[];
+}
+
+const clean = (s: unknown) => String(s ?? "").replace(/\s+/g, " ").trim();
+const line = (parts: [string, unknown][]) => parts.map(([k, v]) => [k, clean(v)]).filter(([, v]) => v).map(([k, v]) => (k ? `${k}: ${v}` : v)).join(" | ");
+
+export function buildKnowledge(k: Knowledge): string {
+  const names = new Map(k.prices.map((p) => [p.code, p.name]));
+  return [
+    "## Tiêu chí (tab Tiêu chí)",
+    ...k.criteria.map((c) => `- ${line([["", c.code], ["Kênh", c.channel], ["Chỉ số", c.label], ["Yếu", c.weak], ["Trung bình", c.mid], ["Mạnh", c.strong], ["Ghi chú", c.note]])}`),
+    "## Case (tab Case)",
+    ...k.cases.flatMap((c) => [
+      `- ${line([["", c.code], ["Ngành tham chiếu", c.name], ["Điều kiện", c.signals], ["Hiện trạng", c.situation], ["Vấn đề", c.problem], ["Nguyên nhân", c.cause], ["Vì sao chọn giải pháp", c.why], ["Kết quả", c.result], ["Dài hạn", c.longTerm]])}`,
+      ...(c.variants ?? []).map((v) => `  - ${line([["", v.code], ["Mức", v.tier], ["Phù hợp khi", v.fit], ["Giải pháp", v.solution], ["Kết quả", v.result]])}`),
+    ]),
+    "## Gói (tab Gói)",
+    ...k.packages.map((p) => `- ${line([["", p.code], ["Case", p.caseCode], ["Mức", p.tier], ["Tổng phần giá cố định, chưa VAT", p.fixedTotal], ["Hạng mục", p.items.map((i) => `${names.get(i.code) ?? i.code} × ${i.quantity}`).join("; ")]])}`),
+    "## Bảng giá (VNĐ, chưa VAT; 0 = giá linh hoạt)",
+    ...k.prices.map((p) => `- ${line([["", p.code], ["Tên", p.name], ["Mô tả", p.description], ["Đơn vị", p.unit]])} | Giá: ${p.price}`),
+  ].join("\n");
+}
+
+export function systemPrompt(ctx: AssistantContext, knowledge: string): string {
+  const codes = (l: CriterionResult["level"]) => ctx.results.filter((r) => r.level === l).map((r) => r.code).join(", ") || "không có";
+  return [
+    "Bạn là trợ lý nội bộ cho sale của BRANDO. Trả lời bằng tiếng Việt có dấu, ngắn gọn, tối đa khoảng 150 chữ.",
+    "Chỉ dùng thông tin trong BỘ CHUẨN bên dưới. Không có thì nói: \"Bộ chuẩn chưa có thông tin này, hỏi trưởng nhóm.\" Không đoán, không bịa số liệu, không hứa kết quả.",
+    "Khi nhắc tiêu chí, case hoặc gói thì ghi mã. Giá gửi khách phải lấy từ báo giá trong app: nếu nêu giá, nhắc sale tạo báo giá ở Bước 5. Không tự đề xuất giảm giá.",
+    "Không hỏi tên, số điện thoại hay thông tin cá nhân của khách. Bạn không sửa được hồ sơ và không gửi được báo giá.",
+    `Sale đang ở Bước ${ctx.step}: ${STEPS[ctx.step - 1].label}. ${SERVICE_TEAM_LABELS[ctx.team]}. Mục tiêu: ${goalLabel(ctx.goal)}. Case: ${ctx.caseCode ?? "chưa rõ"}.`,
+    `Mức chấm của khách. Yếu: ${codes("Yếu")}. Trung bình: ${codes("Trung bình")}. Mạnh: ${codes("Mạnh")}.`,
+    "=== BỘ CHUẨN ===",
+    knowledge,
+  ].join("\n");
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Che thông tin nhận dạng khách trong câu sale gõ, trước khi gửi ra ngoài. */
+export function redact(text: string, client?: Pick<Client, "name" | "place" | "business"> | null): string {
+  let out = text
+    .replace(/\S+@\S+\.\S+/g, "[email]")
+    .replace(/(?:https?:\/\/|www\.)\S+|\b[a-z0-9-]+\.(?:com|vn|net|org|info|shop|store|site)(?:\.vn)?(?:\/\S*)?/gi, "[link]")
+    .replace(/(?:\+?84|0)(?:[\s.-]?\d){8,10}(?!\d)/g, "[số điện thoại]");
+  const names = [client?.name, client?.place?.name, client?.business?.decisionMaker].map((n) => n?.trim() ?? "").filter((n) => n.length >= 3);
+  for (const n of names.sort((a, b) => b.length - a.length)) out = out.replace(new RegExp(escapeRe(n), "giu"), "[khách]");
+  return out;
+}
+
+/** Câu trả lời mẫu khi chạy thử (GOOGLE_MODE=mock), không gọi mạng. */
+export function mockAnswer(question: string, ctx: AssistantContext): string {
+  const weak = ctx.results.filter((r) => r.level === "Yếu").map((r) => r.code);
+  return `(Trả lời mẫu, chế độ thử) Bước ${ctx.step}, mục tiêu ${goalLabel(ctx.goal)}, case ${ctx.caseCode ?? "chưa rõ"}. Mục Yếu: ${weak.join(", ") || "không có"}. Câu hỏi đã nhận: ${question}`;
+}

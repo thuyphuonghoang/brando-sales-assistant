@@ -10,6 +10,7 @@ const Body = z.union([
   z.object({ platform: z.enum(KEYS), paused: z.boolean() }),
   z.object({ apiResearch: z.boolean() }),
   z.object({ geminiAssessment: z.boolean() }),
+  z.object({ runnerPaused: z.boolean() }),
 ]);
 
 // Admin: tạm ngừng hoặc bật lại một nền tảng trong mẫu lệnh quét; bật hoặc tắt cách cũ (thu thập bằng API, nhận định

@@ -93,13 +93,13 @@ export function useFieldActions(clientId: string) {
     [clientId],
   );
 
-  /** Lưu MỘT field bằng dotted path — không ghi đè cả document. */
-  const save = useCallback(
-    async (path: string, value: unknown, label: string) => {
+  /** Lưu theo dotted path — không ghi đè cả document. */
+  const saveMany = useCallback(
+    async (patch: Record<string, unknown>, label: string) => {
       if (!user) return;
       const { db } = firebase();
       await updateDoc(doc(db, "clients", clientId), {
-        [path]: value,
+        ...patch,
         updatedAt: Date.now(),
         lastEditedBy: user.uid,
       });
@@ -114,5 +114,7 @@ export function useFieldActions(clientId: string) {
     [clientId, user],
   );
 
-  return { acquire, release, save };
+  const save = useCallback((path: string, value: unknown, label: string) => saveMany({ [path]: value }, label), [saveMany]);
+
+  return { acquire, release, save, saveMany };
 }

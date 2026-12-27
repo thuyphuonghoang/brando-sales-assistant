@@ -9,7 +9,7 @@ import {
 } from "firebase/firestore";
 import { firebase } from "@/lib/firebase/client";
 import { clientTeam } from "@/lib/client-team";
-import { isApproved, type AppUser, type CaseDef, type Client, type Criterion, type Industry, type PriceItem, type RuleRow, type ServiceTeam, type StandardPackage, type StatItem } from "@/lib/types";
+import { isApproved, type AppUser, type CaseDef, type Client, type Criterion, type Industry, type NeedQuestion, type PriceItem, type RuleRow, type ServiceTeam, type StandardPackage, type StatItem } from "@/lib/types";
 import { useAuth } from "@/components/auth-provider";
 
 /** Lắng nghe realtime một document. `path` null → không lắng nghe. */
@@ -66,7 +66,7 @@ export function useCatalog(teamOverride?: ServiceTeam) {
   const rules = useDoc<{ items: RuleRow[] }>("catalog/rules");
   const industries = useDoc<{ items: Industry[] }>("catalog/industries");
   const stats = useDoc<{ items: StatItem[] }>("catalog/stats");
-  const packages = useDoc<{ items: StandardPackage[]; cases: CaseDef[]; criteria: Criterion[] }>(team === "x" ? "catalog/packagesX" : "catalog/packages");
+  const packages = useDoc<{ items: StandardPackage[]; cases: CaseDef[]; criteria: Criterion[]; questions?: NeedQuestion[] }>(team === "x" ? "catalog/packagesX" : "catalog/packages");
   const meta = useDoc<{ syncedAt: number; errors: string[] }>("catalog/meta");
   return {
     prices: prices.data?.items ?? [],
@@ -76,6 +76,7 @@ export function useCatalog(teamOverride?: ServiceTeam) {
     packages: packages.data?.items ?? [],
     cases: packages.data?.cases ?? [],
     criteria: packages.data?.criteria ?? [],
+    questions: packages.data?.questions ?? [],
     team,
     syncedAt: meta.data?.syncedAt ?? null,
     loading: prices.loading || industries.loading,

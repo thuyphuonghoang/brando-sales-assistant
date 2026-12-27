@@ -1,6 +1,8 @@
 # BRANDO Sales Assistant
 
-Web app nội bộ cho đội sales BRANDO: Research khách hàng → Nhận định (Gemini) → Ghi chú gặp → Chọn dịch vụ → Báo giá (Google Docs → PDF → Drive). Nhiều sales cùng thao tác trên một hồ sơ theo thời gian thực.
+Web app nội bộ cho đội sales BRANDO, đi theo 5 bước trên cùng một màn hình: Link thương hiệu → Kết quả Research → Nhận định và mục tiêu → Giải pháp cho sale → Báo giá và theo dõi khách. Có trợ lý hỏi đáp ở từng bước. Nhiều sales cùng thao tác trên một hồ sơ theo thời gian thực.
+
+Phần research do Claude trên PC công ty làm: app xếp yêu cầu vào Hàng chờ, Claude mở trang `/runner` lấy việc và nộp kết quả, sale kiểm đúng thương hiệu rồi mới dùng.
 
 ## Chạy thử trên máy (không cần tài khoản Google Cloud)
 
@@ -25,7 +27,7 @@ npm run dev                     # cửa sổ 2: http://localhost:3000
 |---|---|
 | `npm test` | Unit test (Vitest): tính tiền, bộ lọc số liệu, gợi ý gói, lọc chế độ trình bày |
 | `npm run test:rules` | Firestore Security Rules trên emulator |
-| `npm run test:e2e` | 7 tiêu chí nghiệm thu (Playwright, tự bật emulator) |
+| `npm run test:e2e` | Tiêu chí nghiệm thu và một lượt đi hết 5 bước (Playwright, tự bật emulator) |
 | `npm run typecheck` / `npm run lint` | Kiểm tra kiểu / lint |
 
 Chạy một test: `npx vitest run tests/unit -t "tính tiền"` hoặc `npm run test:e2e -- -g "present"`.
@@ -41,6 +43,15 @@ Chạy một test: `npx vitest run tests/unit -t "tính tiền"` hoặc `npm run
 7. **Email** (@nhắc tên, mời hỗ trợ, tài khoản mới chờ duyệt): cài Firebase Extension *Trigger Email from Firestore* trỏ vào collection `mail`.
 8. **Hosting**: Firebase App Hosting (hoặc Cloud Run). Đặt các biến trong `.env.example` làm secrets/env; `GOOGLE_MODE=live`, `NEXT_PUBLIC_USE_EMULATORS=false`, bỏ `FIRESTORE_EMULATOR_HOST` / `FIREBASE_AUTH_EMULATOR_HOST`.
 
+## Claude trên PC công ty
+
+1. PC mở sẵn Claude Desktop và Chrome có Claude in Chrome. Chrome đăng nhập app bằng tài khoản người chạy (admin bật ở trang Quản trị) hoặc admin.
+2. Bật cài đặt giữ máy luôn thức trong Claude Desktop.
+3. Mở **Claude trên PC** trong app, bấm **Sao chép lệnh cài đặt**, dán vào Claude Desktop. Lệnh tạo lịch 5 phút một lần; làm xong một yêu cầu thì 1 phút sau xem tiếp, hết việc thì chờ lượt 5 phút sau.
+4. Chạy thử một lượt và cho phép luôn ở các câu hỏi quyền.
+
+Quá 15 phút không thấy Claude xem Hàng chờ thì app báo cho cả đội. Yêu cầu chạy quá 2 giờ được đóng là "Không quét được". Admin tạm dừng ở cùng trang. Khi PC dừng, người chạy vẫn làm tay ở **Hàng chờ**. Muốn đổi sang cách chạy khác (Claude API, gói khác), chỉ cần thay bên gọi `POST /api/runner/check` và `POST /api/scan-queue/[rid]/result`, 5 bước không phải sửa.
+
 ## Định dạng Google Sheets
 
 | Sheet | Cột (hàng 1) |
@@ -52,6 +63,8 @@ Chạy một test: `npx vitest run tests/unit -t "tính tiền"` hoặc `npm run
 | Gói chuẩn (`STANDARD_SHEET_ID`, mặc định = `PRICE_SHEET_ID`, tab **Gói**) | Bảng tóm tắt có cột `Mã gói … Gửi báo giá` và bảng chi tiết `Mã gói, Case, Mức, Mã DV, Dịch vụ, Số lượng, …, Ghi chú`. Tổng tiền tính lại từ bảng giá; "Tự gửi được" lấy từ cột Gửi báo giá |
 | Tiêu chí (cùng sheet, tab **Tiêu chí**) | `Mã, Kênh, Chỉ số, Cách lấy dữ liệu tự động, Yếu, Trung bình, Mạnh, Ghi chú`. Ngưỡng viết dạng `< 100`, `100 - 500`, `> 1.000`, `Top 10` (nhiều khoảng cách nhau bằng `;`). Ghi chú `Phân loại: a, b, c` tạo danh sách chọn |
 | Case (cùng sheet, tab **Case**) | `Mã case, Ngành tham chiếu, Điều kiện nhận diện, Nhóm dịch vụ, Mục tiêu tư vấn` |
+
+Cột tuỳ chọn: **Mục tiêu** ở tab Tiêu chí (`Nhận diện`, `Chuyển đổi`, `SEO`, `Thương hiệu`, `Cả hai`) để đổi tiêu chí nào phục vụ mục tiêu nào; **Nguyên nhân** ở tab Case để app soạn sẵn phần Nguyên nhân ở Bước 4. Tab **Câu hỏi nhu cầu** / **X - Câu hỏi nhu cầu** là câu hỏi sale hỏi khách ở Bước 3.
 
 Case gợi ý: đọc cột Điều kiện nhận diện (`MÃ = chữ`, `MÃ < N`, `MÃ a - b`, `điểm sao a - b`, `điểm sao khoảng x`, `Như A2, …`); phần không đọc được hiện ra để sales tự kiểm. Chỉ tự chọn khi khớp ≥ 75% điều kiện kiểm được (tối thiểu 2) và không hoà.
 

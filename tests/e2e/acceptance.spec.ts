@@ -20,7 +20,7 @@ test("1. Hai người sửa 2 section khác nhau → cùng thấy thay đổi < 
   const invite = await a.request.patch(`/api/clients/${id}/members`, { data: { collaboratorIds: [await uidOf("sales2@brando.vn")] } });
   expect(invite.ok()).toBeTruthy();
 
-  await Promise.all([a.goto(`/clients/${id}`), b.goto(`/clients/${id}`)]);
+  await Promise.all([a.goto(`/clients/${id}/details`), b.goto(`/clients/${id}/details`)]);
   await expect(a.getByTestId("presence").locator("[data-slot=avatar]")).toHaveCount(2);
 
   const fA = '[data-field="sections.company_info.description"]';
@@ -98,7 +98,7 @@ test.describe("Research → Nhận định", () => {
     await login(page, "sales1@brando.vn", "Sales Một");
     id = await createClient(page, unique("Quán Phở Mẫu"));
     await db.collection("clients").doc(id).update({ "inputs.website": "quanphomau.vn" });
-    await page.goto(`/clients/${id}`);
+    await page.goto(`/clients/${id}/details`);
     await page.getByTestId("run-research").click();
     await expect(page.getByTestId("competitor-row").first()).toBeVisible({ timeout: 20_000 });
     expect(await page.getByTestId("competitor-row").count()).toBeGreaterThanOrEqual(3);
@@ -153,7 +153,7 @@ test.describe("Research → Nhận định", () => {
     expect(a.removedSentences).toBeGreaterThan(0);
     for (const s of a.stats) expect(stats.some((x) => x.id === s.statId)).toBe(true);
 
-    await page.goto(`/clients/${id}?tab=assessment`);
+    await page.goto(`/clients/${id}/details?tab=assessment`);
     await expect(page.getByTestId("assessment")).toBeVisible();
     await expect(page.getByTestId("assessment")).not.toContainText("300%");
   });
@@ -175,7 +175,7 @@ test.describe("Báo giá", () => {
     id = await createClient(page, clientName, "F&B");
     await researchAndAssess(page, id);
 
-    await page.goto(`/clients/${id}?tab=services`);
+    await page.goto(`/clients/${id}/details?tab=services`);
     await page.getByTestId("package-Khuyến nghị").getByRole("button", { name: "Chọn & tuỳ chỉnh" }).click();
     await page.getByTestId("use-selection").click();
     await page.getByTestId("create-quote").click();
@@ -213,7 +213,7 @@ test.describe("Báo giá", () => {
 
   test("6. PDF đúng mẫu, lưu đúng thư mục Drive", async ({ page }) => {
     await login(page, "sales1@brando.vn", "Sales Một");
-    await page.goto(`/clients/${id}?tab=quotes`);
+    await page.goto(`/clients/${id}/details?tab=quotes`);
     const card = page.locator(`[data-testid=quote-card][data-version="1"]`);
     await card.getByTestId("make-pdf").click();
     await expect(card.getByTestId("pdf-link")).toBeVisible({ timeout: 15_000 });
@@ -309,7 +309,7 @@ test("9. Sales chọn Team X sau đăng nhập → thấy tiêu chí, case, gói
 
   const id = await createClient(page, unique("Website SEO Mẫu"));
   await db.collection("clients").doc(id).update({ "inputs.website": "websitemau.vn" });
-  await page.goto(`/clients/${id}`);
+  await page.goto(`/clients/${id}/details`);
   await expect(page.getByTestId("score-team")).toHaveText("Team X");
   // Thu thập (mock): khám website sâu + tìm báo qua Google News → tự chấm, sales không phải nhập.
   await page.getByTestId("run-research").click();
@@ -330,7 +330,7 @@ test("9. Sales chọn Team X sau đăng nhập → thấy tiêu chí, case, gói
   await page.getByLabel("Mức Social entity đồng bộ NAP").selectOption("Yếu");
   await expect(page.getByTestId("case-suggestion")).toContainText("X1");
 
-  await page.goto(`/clients/${id}?tab=services`);
+  await page.goto(`/clients/${id}/details?tab=services`);
   const pkg = page.getByTestId("std-package-X1-T");
   await expect(pkg).toContainText("Giải pháp: 50 từ khóa + 3 GP + 1 báo tỉnh");
   await expect(pkg).toContainText(formatVnd(5_500_000));
@@ -416,11 +416,13 @@ test("9. Tạo hồ sơ trùng tên hoặc trùng link Maps thì được cảnh
   await page.getByLabel("Tên doanh nghiệp *").fill(name);
   await page.getByLabel("Ngành *").selectOption({ label: "Khác (tự nhập)…" });
   await page.getByTestId("c-industry-other").fill("Công nghệ");
-  await page.getByLabel("Website").fill("congnghe.vn");
-  await page.getByRole("button", { name: "Tạo hồ sơ" }).click();
+  await page.getByTestId("links-input").fill("congnghe.vn");
+  await page.getByTestId("links-input").blur();
+  await page.getByRole("button", { name: "Tạo hồ sơ và gửi Claude quét" }).click();
   await expect(page.getByTestId("duplicate-warning")).toContainText("Sales Một");
   await page.getByTestId("create-anyway").click();
   await page.waitForURL("**/clients/**");
+  await page.getByTestId("client-info").click();
   await expect(page.getByTestId("client-industry")).toHaveValue("Công nghệ");
 });
 
@@ -436,7 +438,7 @@ test("10. Admin theo dõi luồng dữ liệu: sao chép lệnh, dán kết qu�
 
   // Admin thuộc Team Agency nhưng khách của Team X thì vẫn chấm theo Team X.
   const admin = await newUserPage(browser, "admin@brando.vn", "Quản Trị");
-  await admin.goto(`/clients/${id}`);
+  await admin.goto(`/clients/${id}/details`);
   await expect(admin.getByTestId("score-team")).toHaveText("Team X");
 
   await admin.goto("/flow");
@@ -468,8 +470,197 @@ test("10. Admin theo dõi luồng dữ liệu: sao chép lệnh, dán kết qu�
   await expect(row.getByTestId("flow-raw-text")).toContainText("Website mới có 7 bài");
   if (process.env.FLOW_SHOT) await admin.screenshot({ path: process.env.FLOW_SHOT, fullPage: true });
 
+  // Còn điểm chờ sale kiểm thì chưa trình bày kết quả; sale xác nhận rồi mới hiện.
+  expect(await (await admin.request.get(`/present/${id}`)).text()).not.toContain("Website mới có 7 bài");
+  await db.collection("clients").doc(id).update({ "business.scanConfirmed": rid });
   const html = await (await admin.request.get(`/present/${id}`)).text();
   expect(html).toContain("Website mới có 7 bài");
   for (const s of ["NHANDINH-XYZ", "XACNHAN-XYZ"]) expect(html).not.toContain(s);
   await admin.context().close();
+});
+
+test("11. Đi hết 5 bước: dán link → Claude trên PC quét → kiểm → mục tiêu → giải pháp → báo giá → khách băn khoăn → soạn lại → chốt", async ({ page, browser }) => {
+  test.setTimeout(180_000);
+  const shot = async (p: typeof page, name: string) => {
+    if (!process.env.SHOTS) return;
+    await p.evaluate(() => window.scrollTo(0, 0));
+    await p.waitForTimeout(400); // chờ lật trang xong
+    await p.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true });
+  };
+  await syncAsAdmin(browser);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await login(page, "sales1@brando.vn", "Sales Một");
+  // Hàng chờ của các bài thử trước không được chen vào.
+  for (const d of (await db.collection("scanQueue").where("status", "in", ["waiting", "running"]).get()).docs) await d.ref.update({ status: "cancelled" });
+
+  // Bước 1: một ô dán nhiều link, app tự nhận kênh và gửi quét.
+  const name = unique("Quán Cơm Nhà");
+  await page.goto("/clients");
+  await page.getByRole("button", { name: "+ Khách hàng mới" }).click();
+  await page.getByLabel("Tên doanh nghiệp *").fill(name);
+  await page.getByLabel("Ngành *").selectOption("F&B");
+  await page.getByTestId("links-input").fill(`https://maps.app.goo.gl/${Date.now()}\nfacebook.com/quancomnha https://zalo.me/quancomnha`);
+  await page.getByTestId("links-input").blur();
+  await expect(page.getByTestId("link-rows").getByRole("listitem")).toHaveCount(3);
+  const submit = page.getByRole("button", { name: "Tạo hồ sơ và gửi Claude quét" });
+  await expect(submit).toBeDisabled(); // còn link lạ chưa chọn kênh
+  await shot(page, "1-link");
+  await page.getByTestId("link-rows").getByRole("listitem").filter({ hasText: "zalo" }).getByRole("button", { name: "Bỏ" }).click();
+  await submit.click();
+  await page.waitForURL("**/clients/*?step=2");
+  const id = new URL(page.url()).pathname.split("/").pop()!;
+  const at = (n: number) => page.getByTestId(`page-${n}`);
+  await expect(page.getByTestId("scan-progress")).toContainText("Đang chờ Claude quét, thứ 1 trong hàng");
+
+  // Claude trên PC: xem Hàng chờ, nộp sai khuôn thì được báo lỗi, nộp đúng thì xong.
+  const pc = await newUserPage(browser, "admin@brando.vn", "Quản Trị");
+  await pc.goto("/runner");
+  await pc.getByRole("button", { name: "Xem Hàng chờ" }).click();
+  await expect(pc.getByTestId("runner-title")).toContainText(`CÓ VIỆC: ${name}`);
+  await expect(pc.getByTestId("runner-prompt")).toContainText("facebook.com/quancomnha");
+  await expect(page.getByTestId("scan-progress")).toContainText("Claude đang đọc các kênh");
+  await expect(page.getByTestId("runner-status").first()).toHaveAttribute("data-health", "working");
+  await shot(pc, "claude-tren-pc");
+  await pc.getByLabel("Kết quả", { exact: true }).fill("không phải JSON");
+  await pc.getByRole("button", { name: "Nộp kết quả" }).click();
+  await expect(pc.getByTestId("runner-errors")).toContainText("LỖI");
+  await pc.getByLabel("Kết quả", { exact: true }).fill(
+    JSON.stringify({
+      khach: name,
+      chi_so: [
+        { ma: "MAP-REV", gia_tri: 62 },
+        { ma: "MAP-NAME", gia_tri: "Không vi phạm" },
+        { ma: "AREA", gia_tri: "khu dân cư local" },
+      ],
+      khong_ro: [{ ma: "TRIP-REV", ly_do: "Chưa có hồ sơ" }],
+      nhan_dinh: "NHANDINH-NOIBO",
+      van_de: [],
+      can_sale_xac_nhan: ["Có hai Fanpage gần giống tên"],
+    }),
+  );
+  await pc.getByRole("button", { name: "Nộp kết quả" }).click();
+  await expect(pc.getByTestId("runner-title")).toHaveText("ĐÃ NHẬN KẾT QUẢ");
+  const state = (await db.collection("config").doc("runner").get()).data()!;
+  expect(state.nextCheckAt - state.lastDoneAt).toBe(60_000);
+  await pc.getByRole("button", { name: "Xem Hàng chờ" }).click();
+  await expect(pc.getByTestId("runner-title")).toHaveText("KHÔNG CÓ VIỆC");
+  const idle = (await db.collection("config").doc("runner").get()).data()!;
+  expect(idle.nextCheckAt - idle.lastCheckAt).toBe(300_000);
+
+  // Bước 2: chưa kiểm thương hiệu thì chưa đi tiếp được.
+  await expect(at(2).getByTestId("confirm-brand")).toBeVisible();
+  await page.getByTestId("step-3").click();
+  await expect(at(3).getByTestId("blocked-by-review")).toBeVisible();
+  await page.getByTestId("step-2").click();
+  await expect(at(2).getByTestId("confirm-brand-ok")).toBeDisabled();
+  await at(2).getByRole("checkbox", { name: "Có hai Fanpage gần giống tên" }).click();
+  await shot(page, "2-ket-qua-cho-kiem");
+  await at(2).getByTestId("confirm-brand-ok").click();
+  await expect(at(2).getByTestId("confirm-brand")).toHaveCount(0);
+  await expect(at(2).getByTestId("result-MAP-REV")).toContainText("Yếu");
+  await shot(page, "2-ket-qua");
+
+  // Bước 3: mục tiêu → điểm mạnh, điểm yếu, case.
+  await at(2).getByTestId("to-step-3").click();
+  await expect(at(2)).toBeHidden();
+  await at(3).getByTestId("goal-awareness").click();
+  await expect(at(3).getByTestId("strengths")).toContainText("Tên Map");
+  await expect(at(3).getByTestId("weaknesses")).toContainText("Số review");
+  await at(3).getByTestId("case-select").selectOption("M1");
+  await at(3).getByLabel("Ngân sách cả đợt (đồng)").fill("8000000");
+  await at(3).getByLabel("Ngân sách cả đợt (đồng)").blur();
+  await at(3).getByLabel("Khó khăn lớn nhất hiện tại?").fill("Ít khách buổi tối");
+  await at(3).getByLabel("Khó khăn lớn nhất hiện tại?").blur();
+  await expect(at(3)).toContainText("Đã trả lời 1 câu");
+  await expect.poll(async () => (await db.collection("clients").doc(id).get()).get("business.budget")).toBe(8_000_000);
+  await shot(page, "3-nhan-dinh");
+
+  // Trợ lý biết đang ở bước nào và không gửi tên khách.
+  await page.getByTestId("assistant-open").click();
+  await page.getByLabel("Câu hỏi cho trợ lý").fill(`${name} nên làm gì trước?`);
+  await page.getByTestId("assistant").getByRole("button", { name: "Gửi" }).click();
+  await expect(page.getByTestId("assistant-answer")).toContainText("Bước 3");
+  await expect(page.getByTestId("assistant-answer")).toContainText("[khách]");
+  await expect(page.getByTestId("assistant-answer")).not.toContainText(name);
+  await shot(page, "tro-ly");
+  await page.getByRole("button", { name: "Đóng trợ lý" }).click();
+
+  // Bước 4: sửa một phần, trang trình bày có giải pháp nhưng không lộ nội bộ, bỏ câu có số không nguồn.
+  await at(3).getByTestId("to-step-4").click();
+  await expect(at(4).getByTestId("part-situation")).toContainText("62");
+  await expect(at(4).getByTestId("part-plan")).toContainText("Tối ưu Google Business Profile");
+  await at(4).getByRole("button", { name: "Sửa Nguyên nhân" }).click();
+  await at(4).getByRole("textbox", { name: "Nguyên nhân" }).fill("Quán chưa xin đánh giá sau bữa ăn\nDoanh thu sẽ tăng 300%");
+  await at(4).getByTestId("part-cause").getByRole("button", { name: "Lưu" }).click();
+  await expect(at(4).getByTestId("part-cause")).toContainText("Sale đã sửa");
+  await at(4).getByLabel("Khách phản hồi").fill("PHANHOI-NOIBO");
+  await at(4).getByRole("button", { name: "Lưu ghi chú" }).click();
+  await expect(at(4).getByTestId("meeting-log")).toContainText("Sales Một: PHANHOI-NOIBO");
+  const html = await (await page.request.get(`/present/${id}`)).text();
+  expect(html).toContain("Quán chưa xin đánh giá sau bữa ăn");
+  for (const s of ["300%", "PHANHOI-NOIBO", "NHANDINH-NOIBO", "8000000", "8.000.000", "Có hai Fanpage"]) expect(html, s).not.toContain(s);
+  await page.getByTestId("step-5").click();
+  await expect(at(5)).toContainText("Chưa chốt thông tin với khách");
+  await page.goBack(); // nút quay lại của trình duyệt lật về bước trước
+  await expect(at(4)).toBeVisible();
+  await at(4).getByRole("button", { name: "Lấy theo gói gợi ý" }).click();
+  await expect(at(4).getByLabel("Ngân sách cả đợt (đồng)")).toHaveValue("8000000"); // lấy từ Bước 3
+  await shot(page, "4-giai-phap");
+  await at(4).getByTestId("save-agreed").click();
+
+  // Bước 5: hai gói theo ngân sách, tạo, tải, gửi.
+  await expect(at(5)).toBeVisible();
+  await expect(at(5).getByTestId("pick-M1-T")).toContainText(formatVnd(7_500_000));
+  await expect(at(5).getByTestId("pick-M1-C")).toContainText("Vượt ngân sách");
+  await shot(page, "5-chon-goi");
+  await at(5).getByTestId("pick-M1-T").getByRole("button", { name: "Chọn gói này" }).click();
+  await at(5).getByLabel("Thêm dịch vụ").selectOption("KOC-VN");
+  await at(5).getByLabel("Giá thoả thuận KOC nội địa").fill("1000000");
+  await expect(at(5).getByTestId("builder-total")).toHaveText(formatVnd(9_180_000));
+  await shot(page, "5-soan-bao-gia");
+  await at(5).getByTestId("create-quote").click();
+  const v1 = page.locator('[data-testid=quote-card][data-version="1"]').and(at(5).getByTestId("quote-card"));
+  await expect(v1).toBeVisible();
+  for (const [btn, type] of [["download-pdf", "application/pdf"], ["download-xlsx", "spreadsheetml"]] as const) {
+    const res = await page.request.get((await v1.getByTestId(btn).getAttribute("href"))!);
+    expect(res.headers()["content-type"]).toContain(type);
+  }
+  await v1.getByTestId("mark-sent").click();
+  await expect(v1.getByTestId("quote-status")).toHaveText("Đã gửi");
+
+  // Khách băn khoăn → soạn bản mới từ bản cũ → chốt.
+  await v1.getByTestId("mark-consider").click();
+  await v1.getByLabel("Khách muốn mức nào?").fill("Bớt phần KOC");
+  await v1.getByRole("button", { name: "Lưu tình hình" }).click();
+  await expect(v1).toContainText("Khách băn khoăn về giá");
+  await shot(page, "5-theo-doi");
+  if (process.env.SHOTS) {
+    const extra = await page.context().newPage();
+    await extra.goto(`/present/${id}`);
+    await shot(extra, "trinh-bay");
+    await extra.setViewportSize({ width: 390, height: 800 });
+    for (const n of [2, 5]) {
+      await extra.goto(`/clients/${id}?step=${n}`);
+      await expect(extra.getByTestId(`page-${n}`)).toBeVisible();
+      await shot(extra, `dien-thoai-${n}`);
+    }
+    await extra.close();
+  }
+  await v1.getByTestId("revise").click();
+  await expect(at(5).getByLabel("Giá thoả thuận KOC nội địa")).toHaveValue("1000000");
+  await at(5).getByTestId("line-KOC-VN").getByRole("button", { name: "Bỏ" }).click();
+  await at(5).getByTestId("create-quote").click();
+  const v2 = page.locator('[data-testid=quote-card][data-version="2"]').and(at(5).getByTestId("quote-card"));
+  await expect(v2).toContainText("sửa từ v1");
+  await v2.getByTestId("mark-sent").click();
+  await expect(v1.getByTestId("quote-status")).toHaveText("Đã thay bằng bản mới");
+  await v2.getByTestId("mark-won").click();
+  await expect(page.getByTestId("client-status")).toHaveText("Chốt");
+  await shot(page, "5-da-chot");
+
+  // Đổi mục tiêu sau khi chốt: bước sau báo "Cần xem lại", báo giá cũ giữ nguyên.
+  await page.getByTestId("step-3").click();
+  await at(3).getByTestId("goal-both").click();
+  await expect(page.getByTestId("step-4")).toContainText("Cần xem lại");
+  await pc.context().close();
 });

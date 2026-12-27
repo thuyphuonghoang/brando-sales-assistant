@@ -27,7 +27,7 @@ export function useStandardScore(client: Client) {
   }, [team, criteria, cases, client]);
 }
 
-function CriterionInput({ client, c, r }: { client: Client; c: Criterion; r: CriterionResult }) {
+export function CriterionInput({ client, c, r }: { client: Client; c: Criterion; r: CriterionResult }) {
   const { save } = useFieldActions(client.id);
   const path = `business.criteria.${c.code}`;
   const current = client.business?.criteria?.[c.code] ?? "";
@@ -110,7 +110,7 @@ export function checkLink(client: Client, code: string): { href: string; label: 
   if (code === "FB-ADS" || code === "IG-ADS")
     return { href: `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=VN&q=${q}&search_type=keyword_unordered`, label: "Mở Thư viện quảng cáo Meta" };
   if (code.startsWith("TRIP-")) {
-    const url = client.otaHints?.tripadvisor?.url;
+    const url = client.inputs.tripadvisor || client.otaHints?.tripadvisor?.url;
     return { href: url || `https://www.tripadvisor.com.vn/Search?q=${q}`, label: url ? "Mở trang Tripadvisor" : "Tìm trên Tripadvisor" };
   }
   if (code === "FB-FREQ" || code === "FB-STATUS") return client.inputs.fanpage ? { href: client.inputs.fanpage, label: "Mở Fanpage" } : null;

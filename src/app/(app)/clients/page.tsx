@@ -7,8 +7,14 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { firebase } from "@/lib/firebase/client";
 import { CLIENT_STATUS_LABELS, isApproved, type Client, type ClientStatus } from "@/lib/types";
+import { reminderFor } from "@/lib/follow-up";
+import { rowsToInputs, type LinkRow } from "@/lib/links";
+import { STEPS } from "@/lib/assistant";
+import { currentStep } from "@/lib/steps";
+import { useNow } from "@/hooks/client-flow";
 import { useCatalog, useQuery, useUsers } from "@/hooks/firestore";
 import { useAuth } from "@/components/auth-provider";
+import { LinksEditor } from "@/components/steps/links-editor";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -59,6 +65,16 @@ export default function ClientsPage() {
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
+  const now = useNow();
+  const { user } = useAuth();
+  // Chỉ nhắc khách mình phụ trách; quá hẹn hoặc sắp hết hạn đứng trước.
+  const due = clients
+    .filter((c) => c.ownerId === user?.uid)
+    .flatMap((c) => {
+      const r = reminderFor(c.followUp, now);
+      return r ? [{ c, r }] : [];
+    })
+    .sort((a, b) => Number(b.r.urgent) - Number(a.r.urgent));
 
   const filtered = clients.filter(
     (c) =>
@@ -69,29 +85,29 @@ export default function ClientsPage() {
   );
   const select =
     "h-9 rounded-lg border border-input bg-card px-2.5 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30";
-  const stats = [
-    { label: "Tổng khách hàng", value: clients.length },
-    { label: "Đang research", value: clients.filter((c) => c.status === "research").length },
-    { label: "Đã báo giá", value: clients.filter((c) => c.status === "quoted").length },
-    { label: "Đã chốt", value: clients.filter((c) => c.status === "won").length, highlight: true },
-  ];
-
   return (
     <div className="space-y-6">
       <PageHeader
         title="Khách hàng"
-        description="Research, nhận định và báo giá cho khách hàng bạn phụ trách."
+        description="Tư vấn từng khách theo 5 bước: link, kết quả, nhận định, giải pháp, báo giá."
         action={<Button size="lg" onClick={() => setOpen(true)}>+ Khách hàng mới</Button>}
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {stats.map((s) => (
-          <div key={s.label} className="rounded-xl bg-card p-4 ring-1 ring-foreground/8">
-            <div className="text-xs font-medium text-muted-foreground">{s.label}</div>
-            <div className={s.highlight ? "brand-text mt-1 text-3xl font-bold" : "mt-1 text-3xl font-bold"}>{loading ? "–" : s.value}</div>
-          </div>
-        ))}
-      </div>
+      {due.length > 0 && (
+        <section className="rounded-xl bg-card p-4 ring-1 ring-foreground/8" data-testid="due-list">
+          <h2 className="font-semibold">Khách cần liên hệ</h2>
+          <ul className="divide-y text-sm">
+            {due.slice(0, 8).map(({ c, r }) => (
+              <li key={c.id} className="flex flex-wrap justify-between gap-2 py-2">
+                <Link href={`/clients/${c.id}?step=5`} className="font-medium hover:text-primary hover:underline">
+                  {c.name}
+                </Link>
+                <span className={r.urgent ? "text-destructive" : "text-muted-foreground"}>{r.text}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="flex flex-wrap gap-2 rounded-xl bg-card p-3 ring-1 ring-foreground/8">
         <Input className="w-full sm:w-56" placeholder="Tìm theo tên…" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -129,7 +145,7 @@ export default function ClientsPage() {
               <TableHead className="hidden sm:table-cell">Ngành</TableHead>
               <TableHead className="hidden md:table-cell">Người phụ trách</TableHead>
               <TableHead>Trạng thái</TableHead>
-              <TableHead className="hidden md:table-cell">Cập nhật</TableHead>
+              <TableHead className="hidden md:table-cell">Bước tiếp theo</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -160,8 +176,8 @@ export default function ClientsPage() {
                 <TableCell>
                   <Badge variant={STATUS_VARIANT[c.status]}>{CLIENT_STATUS_LABELS[c.status]}</Badge>
                 </TableCell>
-                <TableCell className="hidden text-xs text-muted-foreground md:table-cell">
-                  {new Date(c.updatedAt).toLocaleString("vi-VN")}
+                <TableCell className="hidden text-muted-foreground md:table-cell">
+                  {c.status === "won" || c.status === "lost" ? "" : `${currentStep(c)}. ${STEPS[currentStep(c) - 1].short}`}
                 </TableCell>
               </TableRow>
             ))}
@@ -215,15 +231,6 @@ function SyncIndustriesHint() {
 /** Giá trị của lựa chọn "Khác (tự nhập)" trong ô Ngành. */
 const OTHER = "__other__";
 
-const CHANNELS = [
-  ["website", "Website"],
-  ["mapsUrl", "Link Google Maps"],
-  ["fanpage", "Fanpage Facebook"],
-  ["taxCode", "Mã số thuế"],
-  ["tiktok", "TikTok"],
-  ["instagram", "Instagram"],
-] as const;
-
 function NewClientDialog({
   open,
   onOpenChange,
@@ -236,21 +243,21 @@ function NewClientDialog({
   const router = useRouter();
   const [name, setName] = useState("");
   const [industry, setIndustry] = useState("");
-  const [inputs, setInputs] = useState<Record<string, string>>({});
+  const [rows, setRows] = useState<LinkRow[]>([]);
   const [otherIndustry, setOtherIndustry] = useState("");
   const [duplicate, setDuplicate] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const hasChannel = Object.values(inputs).some((v) => v.trim());
+  const ready = rows.length > 0 && rows.every((r) => r.channel);
   // Ngành chưa có trong danh sách (vd. công nghệ): sales chọn "Khác" và tự nhập (góp ý Team X).
   const finalIndustry = industry === OTHER ? otherIndustry.trim() : industry;
 
   const create = async (allowDuplicate: boolean) => {
     setBusy(true);
     try {
-      const { id } = await api<{ id: string }>("/api/clients", "POST", { name, industry: finalIndustry, inputs, allowDuplicate });
+      const { id } = await api<{ id: string }>("/api/clients", "POST", { name, industry: finalIndustry, inputs: rowsToInputs(rows), allowDuplicate, scan: true });
       setDuplicate(null);
       onOpenChange(false);
-      router.push(`/clients/${id}`);
+      router.push(`/clients/${id}?step=2`);
     } catch (err) {
       const msg = (err as Error).message;
       if (msg.startsWith("Đã có hồ sơ")) setDuplicate(msg);
@@ -313,20 +320,13 @@ function NewClientDialog({
             )}
             {industries.length === 0 && <SyncIndustriesHint />}
           </div>
-          <p className="text-xs text-muted-foreground">Nhập ít nhất một kênh:</p>
-          {CHANNELS.map(([k, label]) => (
-            <div key={k} className="space-y-1">
-              <Label htmlFor={`c-${k}`}>{label}</Label>
-              <Input
-                id={`c-${k}`}
-                value={inputs[k] ?? ""}
-                onChange={(e) => {
-                  setInputs({ ...inputs, [k]: e.target.value });
-                  if (k === "mapsUrl") setDuplicate(null);
-                }}
-              />
-            </div>
-          ))}
+          <LinksEditor
+            rows={rows}
+            onChange={(r) => {
+              setRows(r);
+              setDuplicate(null);
+            }}
+          />
           {duplicate && (
             <div role="alert" className="space-y-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="duplicate-warning">
               <p>{duplicate}</p>
@@ -335,8 +335,8 @@ function NewClientDialog({
               </Button>
             </div>
           )}
-          <Button type="submit" className="w-full" disabled={busy || !name || !finalIndustry || !hasChannel}>
-            {busy ? "Đang lưu…" : "Tạo hồ sơ"}
+          <Button type="submit" className="w-full" disabled={busy || !name || !finalIndustry || !ready}>
+            {busy ? "Đang lưu…" : "Tạo hồ sơ và gửi Claude quét"}
           </Button>
         </form>
       </DialogContent>

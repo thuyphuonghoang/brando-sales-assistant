@@ -408,6 +408,10 @@ function scanValue(c: Criterion, client: Client): Omit<CriterionResult, "code" |
   if (word) return { level: word, value, evidence, source: "Claude quét" };
   const cat = categoryOptions(c).find((o) => o.toLowerCase() === v.raw.trim().toLowerCase());
   if (cat) return { level: "Không rõ", value, evidence, source: "Claude quét", category: cat };
+  // Claude chép nguyên mô tả của một mức ("Chưa có", "Đã xác minh") → mức đó.
+  const same = levelOptions(c).find((o) => slugify(o.text) === slugify(v.raw));
+  if (same) return { level: same.level, value, evidence, source: "Claude quét" };
+  if (c.code === "MAP-POST" && v.num != null && !isNumeric(c)) return { level: v.num >= 20 ? "Mạnh" : v.num >= 1 ? "Trung bình" : "Yếu", value, evidence, source: "Claude quét", num: v.num };
   if (v.num != null && isNumeric(c)) {
     const level = levelForNumber(c, v.num);
     return {
