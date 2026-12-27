@@ -54,6 +54,8 @@ describe("lệnh quét theo team", () => {
     expect(p).not.toMatch(/ahrefs\.com|semrush\.com|doc-instagram|Booking/);
     expect(p).toMatch(/Chỉ để đối chiếu đúng thương hiệu, không cần quét: .*facebook\.com\/antam/);
     expect(p).toContain("- PRESS-BIG (Báo chí)");
+    expect(p).toContain("2 trang đầu Google thường");
+    expect(p).toContain("bấm Phân tích lại một lần");
     expect(p).not.toContain("Google Places API");
     expect(p).not.toMatch(/^- (BUDGET-SIGN|SEO-BL-RATIO)/m);
   });
