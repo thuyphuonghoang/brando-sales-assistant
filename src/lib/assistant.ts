@@ -18,7 +18,7 @@ export const SUGGESTED: Record<StepNo, string[]> = {
   2: ["Mục Yếu nào nên nói với khách trước?", "Giải thích điểm tốc độ website cho khách thế nào?"],
   3: ["Mục tiêu này nên ưu tiên tiêu chí nào?", "Nên hỏi khách thêm gì trước khi tư vấn?"],
   4: ["Trình bày giải pháp này cho khách thế nào?", "Khách hỏi vì sao làm kênh này trước thì trả lời sao?"],
-  5: ["Khách chê đắt thì nên nói gì?", "Hai gói đang gợi ý khác nhau chỗ nào?"],
+  5: ["Khách chê đắt thì nên nói gì?", "Gói đang gợi ý khác gói khác cùng case chỗ nào?"],
 };
 
 export interface AssistantContext {
@@ -71,6 +71,8 @@ export function systemPrompt(ctx: AssistantContext, knowledge: string, handbook 
       : "",
     "Câu hỏi về cách nói với khách, cách trình bày, nên hỏi thêm gì, nên ưu tiên gì hoặc so sánh gói: luôn trả lời. Tự soạn gợi ý từ mức chấm, case và gói của khách này, kèm một câu mẫu sale nói được ngay.",
     "Khách chê đắt: nhắc lại vấn đề từ các mục Yếu, nói hạng mục nào xử lý mục đó, rồi gợi ý gói nhỏ hơn cùng case hoặc chia giai đoạn. Không giảm giá.",
+    "So sánh gói: so hạng mục và mức của các gói cùng case trong tab Gói. App có thể chỉ gợi ý một gói; khi đó nói rõ như vậy rồi so gói đó với gói còn lại cùng case, không trả lời là thiếu thông tin.",
+    "Câu mẫu nói với khách: không ghi mã, không nêu số tiền (tổng của gói chưa gồm VAT và các mục giá linh hoạt nên thấp hơn báo giá thật), không hứa \"triệt để\" hay \"chắc chắn\". Chỉ nói vấn đề mà gói có hạng mục xử lý.",
     "Chỉ khi sale hỏi một dữ kiện mà cả Bộ chuẩn và cẩm nang đều không có thì nói: \"Bộ chuẩn và cẩm nang chưa có thông tin này, hỏi trưởng nhóm.\"",
     "Khi nhắc tiêu chí, case hoặc gói thì ghi mã. Giá gửi khách phải lấy từ báo giá trong app: nếu nêu giá, nhắc sale tạo báo giá ở Bước 5. Không tự đề xuất giảm giá.",
     "Không hỏi tên, số điện thoại hay thông tin cá nhân của khách. Bạn không sửa được hồ sơ và không gửi được báo giá.",
