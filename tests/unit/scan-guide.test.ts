@@ -47,7 +47,7 @@ describe("lệnh quét theo team", () => {
   it("Team X quét website, Google, báo chí, SEO; không quét Tripadvisor, Instagram, Booking", () => {
     const p = buildScanPrompt(client(), X, "x");
     expect(p).toContain("- Google, báo chí và SEO: tìm tên thương hiệu trên Google và Google Tin tức; công cụ SEO dùng https://antam.vn");
-    expect(p).toContain("skill check-google-thuong-hieu");
+    expect(p).not.toContain("skill check-");
     expect(p).not.toMatch(/Tripadvisor|doc-instagram|Booking/);
     expect(p).toMatch(/Chỉ để đối chiếu đúng thương hiệu, không cần quét: .*facebook\.com\/antam/);
     expect(p).toContain("- PRESS-BIG (Báo chí)");
@@ -57,7 +57,7 @@ describe("lệnh quét theo team", () => {
 
   it("Team Agency quét Maps, mạng xã hội, Tripadvisor, OTA; không quét báo chí và SEO", () => {
     const p = buildScanPrompt(client(), AGENCY, "agency");
-    for (const s of ["- Google Maps:", "- Facebook", "- Instagram", "- Tripadvisor", "- Booking, Agoda", "check-tripadvisor-thuong-hieu"]) expect(p).toContain(s);
+    for (const s of ["- Google Maps:", "- Facebook", "- Instagram", "- Tripadvisor", "- Booking, Agoda"]) expect(p).toContain(s);
     expect(p).not.toContain("báo chí và SEO");
   });
 

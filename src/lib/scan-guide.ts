@@ -3,16 +3,17 @@
 // Ngưỡng Yếu / Trung bình / Mạnh vẫn lấy từ Bộ chuẩn. Mã mới chưa có hướng dẫn thì dùng cột của Bộ chuẩn.
 import type { Criterion, ServiceTeam } from "./types";
 
-/** Các nền tảng Claude quét. key dùng cho công tắc tạm ngừng; skill là tên skill trên tài khoản Claude của người chạy. */
+/** Các nền tảng Claude quét. key dùng cho công tắc tạm ngừng; skill là tên skill trên tài khoản Claude của người chạy.
+ * Không gắn các skill check-google*, check-tripadvisor*: chúng dặn Claude không tự mở Maps, Tripadvisor, Booking, trái với lệnh quét. */
 export const SCAN_PLATFORMS = [
-  { key: "maps", label: "Google Maps", skill: "check-google-maps-thuong-hieu" },
+  { key: "maps", label: "Google Maps" },
   { key: "website", label: "Website và PageSpeed" },
   { key: "facebook", label: "Facebook và Thư viện quảng cáo", skill: "doc-facebook" },
   { key: "instagram", label: "Instagram", skill: "doc-instagram" },
   { key: "tiktok", label: "TikTok", skill: "doc-tiktok" },
-  { key: "tripadvisor", label: "Tripadvisor", skill: "check-tripadvisor-thuong-hieu" },
+  { key: "tripadvisor", label: "Tripadvisor" },
   { key: "ota", label: "Booking, Agoda" },
-  { key: "google", label: "Google, báo chí và SEO", skill: "check-google-thuong-hieu" },
+  { key: "google", label: "Google, báo chí và SEO" },
 ] as const;
 export type ScanPlatform = (typeof SCAN_PLATFORMS)[number]["key"];
 
