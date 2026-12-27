@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { TriangleAlert } from "lucide-react";
 import type { UnsureHit } from "@/lib/brand-signals";
 import type { Client, OtaHint } from "@/lib/types";
@@ -11,8 +12,9 @@ const OTA: [key: "tripadvisor" | "booking" | "agoda", label: string][] = [
   ["agoda", "Agoda"],
 ];
 
-/** Cảnh báo cho sales: kết quả Google trùng tên nhưng chưa chắc của khách, kèm link và điều cần kiểm tra. */
-export function BrandCheckCard({ client }: { client: Client }) {
+/** Cảnh báo cho sales: kết quả Google trùng tên nhưng chưa chắc của khách, kèm link và điều cần kiểm tra.
+ * onlyIfNeeded: màn hình 5 bước, chỉ hiện khi có mục phải kiểm. */
+export function BrandCheckCard({ client, onlyIfNeeded = false }: { client: Client; onlyIfNeeded?: boolean }) {
   const signals = client.brandSignals && !client.brandSignals.error ? client.brandSignals : null;
   const hints = client.otaHints && !client.otaHints.error ? client.otaHints : null;
   if (!signals && !hints) return null;
@@ -23,6 +25,15 @@ export function BrandCheckCard({ client }: { client: Client }) {
   });
   const rows = [...(signals?.unsure ?? []).map((u) => ({ label: `${KIND[u.kind]} · ${u.source}`, title: u.title, url: u.url, reason: u.reason })), ...ota];
   const old = !!signals && !signals.unsure;
+  if (onlyIfNeeded && !rows.length && !old) return null;
+  // Nút "Thu thập dữ liệu" nằm ở trang chi tiết, không có trong màn hình 5 bước.
+  const recollect = onlyIfNeeded ? (
+    <Link className="underline" href={`/clients/${client.id}/details?tab=research`}>
+      “Thu thập dữ liệu”
+    </Link>
+  ) : (
+    "“Thu thập dữ liệu”"
+  );
 
   return (
     <Card data-testid="brand-check" className="border-primary/50">
@@ -37,9 +48,9 @@ export function BrandCheckCard({ client }: { client: Client }) {
       <CardContent className="space-y-3 text-sm">
         <p>
           Đang đối chiếu với: <span className="font-medium">{client.place?.name ?? client.name}</span>
-          {client.place?.address ? `, ${client.place.address}` : " (chưa có địa chỉ — thêm link Google Maps để lọc chính xác hơn)"}. Sai khách thì sửa link Maps rồi bấm “Thu thập dữ liệu” lại.
+          {client.place?.address ? `, ${client.place.address}` : " (chưa có địa chỉ — thêm link Google Maps để lọc chính xác hơn)"}. Sai khách thì sửa link Maps rồi bấm {recollect} lại.
         </p>
-        {old && <p className="text-primary">Báo chí và mạng xã hội của khách này được quét trước khi có bộ lọc trùng tên. Bấm “Thu thập dữ liệu” lại để lọc.</p>}
+        {old && <p className="text-primary">Báo chí và mạng xã hội của khách này được quét trước khi có bộ lọc trùng tên. Bấm {recollect} lại để lọc.</p>}
         {rows.length > 0 ? (
           <>
             <p className="font-medium">{rows.length} kết quả chưa chắc của khách, không dùng để tự chấm điểm:</p>

@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { askText, missingBusinessQuestions } from "@/lib/questions";
 import { categoryOptions, evaluateCriteria, isNumeric, levelOptions, suggestCase } from "@/lib/standard";
 import { SERVICE_TEAM_LABELS, type CaseDef, type Client, type Criterion, type CriterionLevel, type CriterionResult } from "@/lib/types";
-import { useCatalog } from "@/hooks/firestore";
+import { useCatalog, useClientTeam } from "@/hooks/firestore";
 import { useFieldActions } from "@/hooks/collab";
 import { SourceBadge } from "@/components/source-badge";
 import { Badge } from "@/components/ui/badge";
@@ -20,14 +20,14 @@ const LEVEL_VARIANT: Record<CriterionLevel, "destructive" | "secondary" | "defau
 
 /** Kết quả chấm Bộ chuẩn + case gợi ý cho một khách — dùng ở tab Research và tab Dịch vụ. */
 export function useStandardScore(client: Client) {
-  const { criteria, cases, team } = useCatalog();
+  const { criteria, cases, team } = useCatalog(useClientTeam(client));
   return useMemo(() => {
     const results = evaluateCriteria(criteria, client);
     return { team, criteria, cases, results, suggestion: suggestCase(cases, results, client) };
   }, [team, criteria, cases, client]);
 }
 
-function CriterionInput({ client, c, r }: { client: Client; c: Criterion; r: CriterionResult }) {
+export function CriterionInput({ client, c, r }: { client: Client; c: Criterion; r: CriterionResult }) {
   const { save } = useFieldActions(client.id);
   const path = `business.criteria.${c.code}`;
   const current = client.business?.criteria?.[c.code] ?? "";
@@ -110,7 +110,7 @@ export function checkLink(client: Client, code: string): { href: string; label: 
   if (code === "FB-ADS" || code === "IG-ADS")
     return { href: `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=VN&q=${q}&search_type=keyword_unordered`, label: "Mở Thư viện quảng cáo Meta" };
   if (code.startsWith("TRIP-")) {
-    const url = client.otaHints?.tripadvisor?.url;
+    const url = client.inputs.tripadvisor || client.otaHints?.tripadvisor?.url;
     return { href: url || `https://www.tripadvisor.com.vn/Search?q=${q}`, label: url ? "Mở trang Tripadvisor" : "Tìm trên Tripadvisor" };
   }
   if (code === "FB-FREQ" || code === "FB-STATUS") return client.inputs.fanpage ? { href: client.inputs.fanpage, label: "Mở Fanpage" } : null;
@@ -230,11 +230,6 @@ export function StandardScoreCard({ client }: { client: Client }) {
               </>
             )}
           </div>
-        )}
-        {team === "x" && (client.seoMetrics?.backlinksError || client.seoMetrics?.trafficError) && (
-          <p className="text-xs text-muted-foreground" data-testid="seo-metrics-error">
-            Chỉ số SEO (DataForSEO): {[...new Set([client.seoMetrics.backlinksError, client.seoMetrics.trafficError].filter(Boolean))].join("; ")}. Mục thiếu số thì sales nhập tay.
-          </p>
         )}
         {needRows.length > 0 && (
           <div data-testid="criteria-need">

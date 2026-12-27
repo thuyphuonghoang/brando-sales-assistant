@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { collection, orderBy, query } from "firebase/firestore";
 import { FileSpreadsheetIcon, FileTextIcon } from "lucide-react";
@@ -283,10 +284,9 @@ function QuoteCard({ client, q }: { client: Client; q: Quote }) {
             <Button size="sm" variant="secondary" onClick={() => act("send")} disabled={busy}>Đánh dấu đã gửi</Button>
           )}
           {q.status === "sent" && (
-            <>
-              <Button size="sm" onClick={() => act("accept")} disabled={busy}>Khách đồng ý</Button>
-              <Button size="sm" variant="outline" onClick={() => act("reject")} disabled={busy}>Khách từ chối</Button>
-            </>
+            <Link className={buttonVariants({ size: "sm", variant: "outline" })} href={`/clients/${client.id}?step=5`}>
+              Cập nhật phản hồi của khách
+            </Link>
           )}
           <Button size="sm" variant="ghost" onClick={() => setOpen(!open)}>
             {open ? "Ẩn chi tiết" : "Xem chi tiết"}

@@ -9,24 +9,29 @@ export function roundVnd(n: number): number {
 export class PricingError extends Error {}
 
 export function buildLines(
-  selected: { code: string; quantity: number }[],
+  selected: { code: string; quantity: number; unitPrice?: number }[],
   priceByCode: Map<string, PriceItem>,
 ): QuoteLine[] {
-  return selected.map(({ code, quantity }) => {
+  return selected.map(({ code, quantity, unitPrice }) => {
     const p = priceByCode.get(code);
     if (!p) throw new PricingError(`Không tìm thấy dịch vụ mã ${code} trong bảng giá`);
     if (!Number.isFinite(quantity) || quantity <= 0) {
       throw new PricingError(`Số lượng không hợp lệ cho ${code}`);
     }
+    // Chỉ dịch vụ giá linh hoạt (bảng giá ghi 0) nhận giá sale đã thoả thuận; giá cố định luôn theo bảng giá.
+    if (unitPrice != null && p.price !== 0) throw new PricingError(`${p.name} có giá cố định, không nhập giá khác được`);
+    if (unitPrice != null && (!Number.isFinite(unitPrice) || unitPrice <= 0)) throw new PricingError(`Giá thoả thuận không hợp lệ cho ${p.name}`);
+    const price = unitPrice != null ? roundVnd(unitPrice) : p.price;
     return {
       code: p.code,
       name: p.name,
       description: p.description,
       unit: p.unit,
       quantity,
-      unitPrice: p.price,
-      amount: roundVnd(p.price * quantity),
+      unitPrice: price,
+      amount: roundVnd(price * quantity),
       priceEffectiveFrom: p.effective_from,
+      ...(unitPrice != null ? { agreedPrice: true } : {}),
     };
   });
 }

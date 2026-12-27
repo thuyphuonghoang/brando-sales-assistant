@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { HourglassIcon, LockIcon } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
+import { canRun } from "@/lib/scan-queue";
 import { useAuth } from "@/components/auth-provider";
 import { BrandLogo } from "@/components/brand-logo";
 import { useUsers } from "@/hooks/firestore";
@@ -116,7 +117,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const nav = [
     { href: "/clients", label: "Khách hàng" },
     { href: "/queue", label: "Hàng chờ" },
-    ...(user.role === "admin" ? [{ href: "/admin", label: "Quản trị" }] : []),
+    ...(canRun(user) ? [{ href: "/runner", label: "Claude trên PC" }] : []),
+    ...(user.role === "admin" ? [{ href: "/flow", label: "Luồng dữ liệu" }, { href: "/admin", label: "Quản trị" }] : []),
     ...(user.role === "lead" ? [{ href: "/admin", label: "Duyệt tài khoản" }] : []),
   ];
 

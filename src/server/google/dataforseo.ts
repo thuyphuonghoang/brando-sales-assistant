@@ -43,6 +43,8 @@ async function part<T>(path: string, task: Record<string, unknown>, parse: (r: D
 }
 
 export async function fetchSeoMetrics(domain: string): Promise<SeoMetrics | null> {
+  // Số SEO nay lấy qua kết nối Ahrefs, Semrush của Claude trên PC; DataForSEO tắt trừ khi admin bật lại.
+  if (process.env.DATAFORSEO_ENABLED !== "true") return null;
   const checkedAt = Date.now();
   if (googleMode() === "mock") return mockSeoMetrics(domain, checkedAt);
   if (!dataForSeoConfigured()) return null;

@@ -2,8 +2,8 @@ import "server-only";
 // Đọc 4 Google Sheets nguồn và đồng bộ vào Firestore (collection "catalog").
 import { sheets as sheetsApi } from "@googleapis/sheets";
 import { FieldValue } from "firebase-admin/firestore";
-import { defaultIndustries, mergePrices, parseCases, parseCriteria, parseIndustryTab, parsePrices, parseRules, parseStandardPackages, parseStandardPrices, parseStats } from "@/lib/sheets-parse";
-import type { CaseDef, Criterion, Industry, PriceItem, RuleRow, ServiceTeam, StandardPackage, StatItem } from "@/lib/types";
+import { defaultIndustries, mergePrices, parseCases, parseCriteria, parseIndustryTab, parsePrices, parseQuestions, parseRules, parseStandardPackages, parseStandardPrices, parseStats } from "@/lib/sheets-parse";
+import type { CaseDef, Criterion, Industry, NeedQuestion, PriceItem, RuleRow, ServiceTeam, StandardPackage, StatItem } from "@/lib/types";
 import { adminDb } from "../firebase-admin";
 import * as fx from "../fixtures/sheets";
 import { googleAuth, googleMode, requireEnv } from "./index";
@@ -64,6 +64,8 @@ async function mockSource() {
     xPackages: parse<Rows>("xPackageRows", fx.xPackageRows),
     xCases: parse<Rows>("xCaseRows", fx.xCaseRows),
     xCriteria: parse<Rows>("xCriteriaRows", fx.xCriteriaRows),
+    questions: parse<Rows>("questionRows", fx.questionRows),
+    xQuestions: parse<Rows>("xQuestionRows", fx.xQuestionRows),
   };
 }
 
@@ -93,6 +95,8 @@ type Source = {
   xPackages: Rows;
   xCases: Rows;
   xCriteria: Rows;
+  questions: Rows;
+  xQuestions: Rows;
 };
 
 /** Tab Team X là tuỳ chọn: sheet chưa có thì bỏ qua im lặng (Agency vẫn đồng bộ bình thường). */
@@ -133,7 +137,7 @@ export async function syncSheetsToFirestore(byUid: string): Promise<SyncResult> 
     const priceId = requireEnv("PRICE_SHEET_ID");
     // Gói + Case nằm trong Bộ chuẩn; mặc định chính là sheet chứa bảng giá.
     const standardId = process.env.STANDARD_SHEET_ID || priceId;
-    const [prices, rules, industries, stats, packages, cases, criteria, xPrices, xPackages, xCases, xCriteria] = await Promise.all([
+    const [prices, rules, industries, stats, packages, cases, criteria, xPrices, xPackages, xCases, xCriteria, questions, xQuestions] = await Promise.all([
       tabTitleByGid(priceId, process.env.PRICE_SHEET_GID).then((t) => readTab(priceId, t)),
       optional("RULES_SHEET_ID", [] as Rows, warnings, (id) => readTab(id)),
       optional("INDUSTRY_SHEET_ID", {} as Record<string, Rows>, warnings, (id) => readAllTabs(id)),
@@ -145,8 +149,10 @@ export async function syncSheetsToFirestore(byUid: string): Promise<SyncResult> 
       readOptionalTab(standardId, "X - Gói"),
       readOptionalTab(standardId, "X - Case"),
       readOptionalTab(standardId, "X - Tiêu chí"),
+      readOptionalTab(standardId, "Câu hỏi nhu cầu"),
+      readOptionalTab(standardId, "X - Câu hỏi nhu cầu"),
     ]);
-    src = { prices, rules, industries, stats, packages, cases, criteria, xPrices, xPackages, xCases, xCriteria };
+    src = { prices, rules, industries, stats, packages, cases, criteria, xPrices, xPackages, xCases, xCriteria, questions, xQuestions };
   }
 
   const { items: agencyPrices, errors: priceErrors } = parsePrices(src.prices);
@@ -176,8 +182,8 @@ export async function syncSheetsToFirestore(byUid: string): Promise<SyncResult> 
   batch.set(cat.doc("rules"), { items: rules });
   batch.set(cat.doc("industries"), { items: industries });
   batch.set(cat.doc("stats"), { items: stats });
-  batch.set(cat.doc("packages"), { items: packages satisfies StandardPackage[], cases, criteria });
-  batch.set(cat.doc("packagesX"), { items: xPackages satisfies StandardPackage[], cases: xCases, criteria: xCriteria });
+  batch.set(cat.doc("packages"), { items: packages satisfies StandardPackage[], cases, criteria, questions: parseQuestions(src.questions) });
+  batch.set(cat.doc("packagesX"), { items: xPackages satisfies StandardPackage[], cases: xCases, criteria: xCriteria, questions: parseQuestions(src.xQuestions) });
   batch.set(cat.doc("meta"), { syncedAt: Date.now(), syncedBy: byUid, errors, serverTime: FieldValue.serverTimestamp() });
   await batch.commit();
 
@@ -232,5 +238,6 @@ export async function loadCatalog(team: ServiceTeam = "agency") {
     packages: (k.data()?.items ?? []) as StandardPackage[],
     cases: (k.data()?.cases ?? []) as CaseDef[],
     criteria: (k.data()?.criteria ?? []) as Criterion[],
+    questions: (k.data()?.questions ?? []) as NeedQuestion[],
   };
 }

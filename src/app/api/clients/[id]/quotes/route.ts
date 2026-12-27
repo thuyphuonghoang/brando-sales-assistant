@@ -11,12 +11,14 @@ import { logActivity } from "@/server/mail";
 
 const Body = z.object({
   packageName: z.string().max(60).default("Tuỳ chỉnh"),
-  items: z.array(z.object({ code: z.string(), quantity: z.number().positive().max(10_000) })).min(1).max(50),
+  items: z.array(z.object({ code: z.string(), quantity: z.number().positive().max(10_000), unitPrice: z.number().positive().max(10_000_000_000).optional() })).min(1).max(50),
   discountPercent: z.number().min(0).max(100).default(0),
   showBenefits: z.boolean().default(true),
   benefits: z.array(z.object({ text: z.string().max(500), statId: z.string().optional() })).max(10).default([]),
   paymentTerms: z.string().max(2000).optional(),
   timeline: z.string().max(2000).optional(),
+  /** Soạn lại từ phiên bản nào, theo yêu cầu của khách. */
+  revisedFrom: z.number().int().positive().optional(),
 });
 
 function addDays(d: Date, n: number) {
@@ -27,7 +29,7 @@ function addDays(d: Date, n: number) {
 const ymd = (d: Date) => d.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
 
 // Tạo phiên bản báo giá mới. Giá lấy từ catalog (cache của PRICE_SHEET) và được SNAPSHOT vào báo giá;
-// tiền được tính hoàn toàn ở server — client chỉ gửi mã dịch vụ + số lượng + % chiết khấu.
+// tiền được tính hoàn toàn ở server — client chỉ gửi mã dịch vụ + số lượng + % chiết khấu, và giá đã thoả thuận cho dịch vụ giá linh hoạt.
 // Không có bước duyệt: báo giá tạo ra ở trạng thái Nháp, sales xuất PDF và gửi khách ngay.
 export const POST = handle(async (req: Request, ctx: RouteContext<"/api/clients/[id]/quotes">) => {
   const user = await requireUser();
@@ -91,11 +93,12 @@ export const POST = handle(async (req: Request, ctx: RouteContext<"/api/clients/
       driveFolderUrl: null,
       approvedBy: null,
       approvedAt: null,
+      revisedFrom: body.revisedFrom ?? null,
     };
     tx.set(ref, q);
     return q;
   });
 
-  await logActivity(id, user.uid, user.displayName, `Tạo báo giá v${quote.version}`);
+  await logActivity(id, user.uid, user.displayName, `Tạo báo giá v${quote.version}${quote.revisedFrom ? ` (sửa từ v${quote.revisedFrom})` : ""}`);
   return { id: quote.id, version: quote.version, status: quote.status, totals };
 });
