@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { clientTeam } from "@/lib/client-team";
-import { buildFlowRow, latestScans, sortFlow, type FlowStepState } from "@/lib/flow";
+import { buildFlowRow, latestScans, pickedByClaude, sortFlow, type FlowStepState } from "@/lib/flow";
 import { toPresentation } from "@/lib/present";
 import { parseCriteria } from "@/lib/sheets-parse";
 import { evaluateCriteria } from "@/lib/standard";
@@ -39,7 +39,7 @@ const req = (o: Partial<ScanRequest> = {}): ScanRequest => ({
   id: "r1", kind: "scan", clientId: "c1", clientName: "Khách", serviceTeam: "agency", status: "waiting", requestedBy: "u", requestedByName: "U", createdAt: T0, ...o,
 });
 const row = (c: Client, request: ScanRequest | null, now: number, team: "agency" | "x" = "agency") =>
-  buildFlowRow({ client: c, team, request, results: evaluateCriteria(criteria, c), quote: null, now });
+  buildFlowRow({ client: c, team, request, results: evaluateCriteria(criteria, c), quote: null, busy: request?.status === "running", now });
 const states = (r: ReturnType<typeof row>) => r.steps.map((s) => s.state) as FlowStepState[];
 
 describe("team của khách", () => {
@@ -51,31 +51,52 @@ describe("team của khách", () => {
 });
 
 describe("luồng dữ liệu", () => {
-  it("đi đúng từng bước", () => {
-    expect(states(row(client(), null, T0))).toEqual(["todo", "todo", "todo", "todo", "todo", "todo"]);
-    expect(states(row(client(), req(), T0))).toEqual(["done", "doing", "todo", "todo", "todo", "todo"]);
-    expect(states(row(client(), req({ status: "running", startedAt: T0 }), T0))).toEqual(["done", "done", "doing", "todo", "todo", "todo"]);
-    expect(states(row(client(), req({ status: "running", startedAt: T0, promptCopiedAt: T0 }), T0))).toEqual(["done", "done", "done", "doing", "todo", "todo"]);
-    const done = row(client({ scan: scan() }), req({ status: "done", startedAt: T0, promptCopiedAt: T0, promptPaused: ["tripadvisor"], finishedAt: T0 }), T0);
-    expect(states(done)).toEqual(["done", "done", "done", "done", "done", "todo"]);
-    expect(done.warnings).toEqual([]);
-    expect(done.steps[2].detail).toBe("Lệnh bỏ qua: Tripadvisor");
-    expect(done.steps[4].detail).toBe("2/2 tiêu chí có mức");
+  it("Claude trên PC tự nhận, quét, gửi kết quả, sale kiểm", () => {
+    const T = "todo", D = "done", G = "doing";
+    expect(states(row(client(), null, T0))).toEqual([T, T, T, T, T, T, T]);
+    expect(states(row(client(), req(), T0))).toEqual([D, G, T, T, T, T, T]);
+    const auto = { startedAt: T0, promptCopiedAt: T0, runnerName: "PC" };
+    const run = row(client(), req({ status: "running", promptPaused: ["tripadvisor"], ...auto }), T0 + H / 2);
+    expect(states(run)).toEqual([D, D, G, T, T, T, T]);
+    expect(run.steps[1].detail).toBe("Claude trên PC");
+    expect(run.steps[2]).toMatchObject({ label: "Đang quét", detail: "Đã 30 phút. Bỏ qua: Tripadvisor" });
+    expect(run.warnings).toEqual([]);
+
+    const done = req({ status: "done", finishedAt: T0, ...auto });
+    const wait = row(client({ scan: scan({ auto: true }) }), done, T0);
+    expect(states(wait)).toEqual([D, D, D, D, G, T, T]);
+    expect(wait.steps[3].detail).toBe("Claude tự gửi: 2 chỉ số, 0 không đọc được");
+    const ok = row(client({ scan: scan({ auto: true }), business: { scanConfirmed: "r1" } }), done, T0);
+    expect(states(ok)).toEqual([D, D, D, D, D, D, T]);
+    expect(ok.steps[5].detail).toBe("2/2 tiêu chí có mức");
+    expect(ok.warnings).toEqual([]);
+  });
+
+  it("nhận tay ở Hàng chờ thì ghi tên người, không ghi Claude trên PC", () => {
+    const r = row(client(), req({ status: "running", startedAt: T0, promptCopiedAt: T0 + 1000, runnerName: "An" }), T0 + H);
+    expect(r.steps[1].detail).toBe("An nhận tay");
+    expect(pickedByClaude(req({ status: "running", startedAt: T0 }))).toBe(false);
   });
 
   it("cảnh báo khi kẹt ở từng bước", () => {
-    expect(row(client(), req(), T0 + 5 * H).warnings[0]).toContain("Đã chờ 5 giờ");
-    expect(row(client(), req({ status: "running", startedAt: T0 }), T0 + H / 2).warnings[0]).toContain("chưa ghi nhận việc sao chép");
-    expect(row(client(), req({ status: "running", startedAt: T0, promptCopiedAt: T0 }), T0 + 3 * H).warnings[0]).toContain("chưa có kết quả");
+    expect(row(client(), req(), T0 + H).warnings[0]).toContain("Đã chờ 1 giờ");
+    const behind = buildFlowRow({ client: client(), team: "agency", request: req(), results: [], quote: null, busy: true, now: T0 + H });
+    expect(behind.warnings).toEqual([]);
+    expect(row(client(), req({ status: "running", startedAt: T0 }), T0 + H / 2).warnings[0]).toContain("chưa lấy lệnh");
+    const stuck = row(client(), req({ status: "running", startedAt: T0 }), T0 + 42 * H);
+    expect(stuck.warnings).toHaveLength(1);
+    expect(stuck.warnings[0]).toContain("Đã nhận 42 giờ mà chưa có kết quả");
     expect(row(client(), req({ status: "failed", note: "CAPTCHA" }), T0).warnings).toEqual(["Không quét được: CAPTCHA"]);
-    expect(row(client({ scan: scan() }), req({ status: "done", note: "Claude chưa trả 1 mã: A." }), T0).warnings).toEqual(["Claude chưa trả 1 mã: A."]);
-    expect(row(client({ scan: scan() }), req({ status: "done" }), T0, "x").warnings[0]).toContain("Cần quét lại");
+    const ok = { scan: scan(), business: { scanConfirmed: "r1" } };
+    expect(row(client(ok), req({ status: "done", note: "Claude chưa trả 1 mã: A." }), T0).warnings).toEqual(["Claude chưa trả 1 mã: A."]);
+    expect(row(client(ok), req({ status: "done" }), T0, "x").warnings[0]).toContain("Cần quét lại");
+    expect(row(client({ scan: scan() }), req({ status: "done" }), T0 + 25 * H).warnings[0]).toContain("chờ sale kiểm");
   });
 
   it("quét lại: kết quả cũ không làm yêu cầu mới thành xong", () => {
     const r = row(client({ scan: scan({ requestId: "cu" }) }), req(), T0);
-    expect(states(r)).toEqual(["done", "doing", "todo", "todo", "done", "todo"]);
-    expect(r.steps[4].detail).toContain("lần quét trước");
+    expect(states(r)).toEqual(["done", "doing", "todo", "todo", "todo", "done", "todo"]);
+    expect(r.steps[5].detail).toContain("lần quét trước");
   });
 
   it("lấy yêu cầu quét mới nhất, bỏ câu hỏi và yêu cầu đã huỷ; khách có cảnh báo lên đầu", () => {
