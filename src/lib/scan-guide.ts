@@ -13,6 +13,7 @@ export const SCAN_PLATFORMS = [
   { key: "tiktok", label: "TikTok", skill: "doc-tiktok" },
   { key: "ota", label: "Booking, Agoda" },
   { key: "google", label: "Google và báo chí" },
+  { key: "seo", label: "Ahrefs, Semrush qua kết nối" },
 ] as const;
 export type ScanPlatform = (typeof SCAN_PLATFORMS)[number]["key"];
 
@@ -23,6 +24,7 @@ const BY_CODE: [RegExp, ScanPlatform][] = [
   [/^IG-/, "instagram"],
   [/^(TT|TIKTOK)-/, "tiktok"],
   [/^OTA/, "ota"],
+  [/^SEO-(DR|AS|TRAFFIC|BACKLINK|BL-RATIO)$/, "seo"],
   [/^(SEO-|PRESS-|COMP-|ENTITY|BUDGET-)/, "google"],
 ];
 
@@ -39,7 +41,8 @@ const COMPUTED = new Set(["SEO-BL-RATIO", "BUDGET-SIGN"]);
 /** Anh Hoàng chốt 28/12: Claude không vào Tripadvisor, sale tự mở trang và nhập. */
 const byHand = (code: string) => code.startsWith("TRIP-");
 export const scanCriteria = (criteria: Criterion[]) => criteria.filter((c) => !COMPUTED.has(c.code) && !byHand(c.code));
-export const NO_OPEN = "Không mở Tripadvisor, Ahrefs, Semrush.";
+export const NO_OPEN = "Không mở trang Tripadvisor, Ahrefs, Semrush; Ahrefs và Semrush chỉ dùng qua công cụ kết nối (connector) đã gắn vào tài khoản Claude này.";
+const SEO_CONNECTOR = "Ghi tên công cụ vào don_vi. Chưa có kết nối, hết lượt hoặc bị từ chối thì để null, khong_ro ghi \"chưa đo được\" kèm lý do, không lấy số từ nguồn khác";
 
 const POST_RATE = "Đếm bài trong 28 ngày gần nhất, không tính bài ghim, chia 4, ghi số bài mỗi tuần";
 const NINE = "Xem 9 bài gần nhất: màu, khung, chữ và kiểu ảnh có thống nhất không";
@@ -87,6 +90,10 @@ const GUIDE: Record<string, string> = {
   "WEB-OUTLINK": "Đếm link sang tên miền khác trên trang chủ không có rel nofollow, chỉ ghi số",
   "WEB-DESIGN": "Xem trang chủ và 2 trang dịch vụ trên khổ máy tính và điện thoại, chọn mức theo mô tả",
   ENTITY: "Tìm tên thương hiệu trong dấu ngoặc kép trên Google, đếm hồ sơ mạng xã hội và danh bạ đúng thương hiệu trong 2 trang đầu. Dưới 5 hồ sơ thì ghi số đó; từ 5 trở lên thì để null và ghi số đếm được ở khong_ro để sale kiểm, vì Google không hiện hết",
+  "SEO-DR": `Lấy Domain Rating của tên miền website qua kết nối Ahrefs, chỉ ghi số. ${SEO_CONNECTOR}`,
+  "SEO-AS": `Lấy Authority Score của tên miền website qua kết nối Semrush, chỉ ghi số. ${SEO_CONNECTOR}`,
+  "SEO-TRAFFIC": `Lấy organic traffic mỗi tháng của tên miền qua kết nối Ahrefs, không có thì Semrush, chỉ ghi số. ${SEO_CONNECTOR}`,
+  "SEO-BACKLINK": `Lấy tổng số backlink đang sống ở cùng công cụ vừa lấy traffic, chỉ ghi số. ${SEO_CONNECTOR}`,
   "SEO-KW-RANK": "Tìm trên Google dịch vụ chính kèm thành phố của khách, xem website khách nằm ở vị trí nào",
   "PRESS-BIG": "Tìm tên thương hiệu trong dấu ngoặc kép trên Google Tin tức, đếm bài trên báo trung ương nói đúng thương hiệu, chỉ ghi số",
   "PRESS-LOCAL": "Cùng kết quả đó, đếm bài trên báo tỉnh và trang linkdo, chỉ ghi số",

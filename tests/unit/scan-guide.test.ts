@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { clientTeam } from "@/lib/client-team";
 import { buildScanPrompt, parseScanResult } from "@/lib/scan";
-import { visibleCatalog } from "@/lib/hidden-criteria";
 import { hasGuide, howToRead, platformOf, scanCriteria } from "@/lib/scan-guide";
-import { evaluateCriteria, suggestCase } from "@/lib/standard";
-import type { CaseDef, Client, Criterion } from "@/lib/types";
+import { evaluateCriteria } from "@/lib/standard";
+import type { Client, Criterion } from "@/lib/types";
 
 // Mã và kênh chép từ tab "Tiêu chí" và "X - Tiêu chí" của Bộ chuẩn (28/12).
 const rows = (t: string) =>
@@ -20,7 +19,7 @@ const AGENCY = rows(`
   Khu vực: AREA
   Website: WEB-SSL WEB-MOBILE WEB-BOOK WEB-MENU WEB-PHONE WEB-SCHEMA WEB-DESKTOP WEB-EXIST
   OTA: OTA-REV`);
-const X_SHEET = rows(`
+const X = rows(`
   Website: WEB-POSTS WEB-BLOG WEB-HEADING WEB-CTA WEB-IMG WEB-STICKY WEB-DMCA WEB-MOBILE WEB-DESKTOP WEB-OUTLINK WEB-DESIGN
   Thương hiệu: ENTITY
   SEO: SEO-DR SEO-AS SEO-TRAFFIC SEO-BACKLINK SEO-BL-RATIO SEO-KW-RANK
@@ -29,14 +28,13 @@ const X_SHEET = rows(`
   Đối thủ: COMP-PRESS COMP-CHANNELS
   Ngành: LOCAL-NEED
   Google Maps: MAP-REV MAP-POST MAP-VERIFIED MAP-PHOTO`);
-const X = visibleCatalog(X_SHEET, []).criteria;
 
 const client = (extra: Partial<Client> = {}) =>
   ({ id: "c1", name: "Nha khoa An Tâm", industry: "Nha khoa", inputs: { website: "https://antam.vn", fanpage: "https://facebook.com/antam", tiktok: "https://tiktok.com/@antam" }, business: {}, ...extra }) as unknown as Client;
 
 describe("lệnh quét theo team", () => {
   it("mọi tiêu chí Claude phải đọc đều có nền tảng để mở và cách đọc riêng cho Claude", () => {
-    expect([AGENCY.length, X_SHEET.length, X.length]).toEqual([34, 29, 24]);
+    expect([AGENCY.length, X.length]).toEqual([34, 29]);
     expect(scanCriteria([...AGENCY, ...X]).filter((c) => !platformOf(c) || !hasGuide(c.code)).map((c) => c.code)).toEqual([]);
   });
 
@@ -50,8 +48,10 @@ describe("lệnh quét theo team", () => {
     const p = buildScanPrompt(client(), X, "x");
     expect(p).toContain("- Google và báo chí: tìm tên thương hiệu trên Google và Google Tin tức, đối chiếu với https://antam.vn");
     expect(p).not.toContain("skill check-");
-    expect(p).toContain("Không mở Tripadvisor, Ahrefs, Semrush.");
-    expect(p).not.toMatch(/SEO-(DR|AS|TRAFFIC|BACKLINK)|doc-instagram|Booking/);
+    expect(p).toContain("Không mở trang Tripadvisor, Ahrefs, Semrush;");
+    expect(p).toContain("- Ahrefs, Semrush qua kết nối: tra tên miền của https://antam.vn");
+    for (const code of ["SEO-DR", "SEO-AS", "SEO-TRAFFIC", "SEO-BACKLINK"]) expect(p).toMatch(new RegExp(`^- ${code} .*qua kết nối|^- ${code} .*cùng công cụ`, "m"));
+    expect(p).not.toMatch(/ahrefs\.com|semrush\.com|doc-instagram|Booking/);
     expect(p).toMatch(/Chỉ để đối chiếu đúng thương hiệu, không cần quét: .*facebook\.com\/antam/);
     expect(p).toContain("- PRESS-BIG (Báo chí)");
     expect(p).not.toContain("Google Places API");
@@ -70,57 +70,36 @@ describe("lệnh quét theo team", () => {
   });
 });
 
-it("dấu hiệu ngân sách tính từ số Claude quét; Tripadvisor và mục tự tính không bị báo thiếu", () => {
-  const text = JSON.stringify({ chi_so: [{ ma: "PRESS-BIG", gia_tri: 5 }], nhan_dinh: "ok", van_de: [] });
-  const r = parseScanResult(text, [...X, ...AGENCY]);
-  if (!r.ok) throw new Error(r.errors.join());
-  expect(r.warnings.join()).not.toMatch(/BUDGET-SIGN|TRIP-/);
-  const criteria = X.map((c) => (c.code === "BUDGET-SIGN" ? { ...c, note: "Phân loại: Có ngân sách, Chưa rõ" } : c));
-  const out = evaluateCriteria(criteria, client({ scan: { ...r.result, team: "x" } as Client["scan"] }));
-  expect(out.find((x) => x.code === "BUDGET-SIGN")!.category).toBe("Có ngân sách");
-});
-
-describe("ẩn chỉ số Ahrefs, Semrush", () => {
-  // Chép từ tab "X - Case" của Bộ chuẩn (28/12).
-  const raw = [
-    ["X1", "SEO-DR = Yếu; SEO-AS = Yếu; SEO-TRAFFIC = Yếu; WEB-POSTS = Yếu; ENTITY = Yếu; PRESS-LOCAL = Yếu", "Website mới hoặc yếu (DR, AS dưới 10), traffic dưới 1.000/tháng, dưới 100 bài, entity dưới 100. Đối thủ đã có blog."],
-    ["X2", "SEO-DR = Yếu; SEO-TRAFFIC = Yếu; MAP-REV < 100; MAP-POST = Yếu; LOCAL-NEED = Có", "Google Maps dưới 100 review, ít đăng bài; website gần như không có traffic."],
-    ["X3", "ENTITY = Yếu; PRESS-BIG 0 - 3", ""],
-    ["X4", "SEO-DR = Trung bình; SEO-AS = Trung bình; SEO-TRAFFIC > 1000; WEB-POSTS = Mạnh; SEO-BL-RATIO = Mạnh; SEO-KW-RANK = Top 11 - 30", "Website đã đầu tư nội dung, traffic ổn, nhiều từ khóa chính ở trang 2 - 3."],
-  ].map(([code, signals, situation]) => ({ code, name: code, signals, situation, group: "", goal: "", variants: [{ code: `${code}-T`, tier: "", fit: "", solution: "", longTerm: "", result: "Tên ra trang 1; DR, AS bắt đầu tăng" }] }) as CaseDef);
-  const { cases } = visibleCatalog([], raw);
-
-  it("bỏ khỏi điều kiện case và câu hiện trạng, giữ phần còn lại", () => {
-    expect(cases.map((c) => c.signals)).toEqual([
-      "WEB-POSTS = Yếu; ENTITY = Yếu; PRESS-LOCAL = Yếu",
-      "MAP-REV < 100; MAP-POST = Yếu; LOCAL-NEED = Có",
-      "ENTITY = Yếu; PRESS-BIG 0 - 3",
-      "WEB-POSTS = Mạnh; SEO-KW-RANK = Top 11 - 30",
-    ]);
-    expect(cases.map((c) => c.situation)).toEqual([
-      "Website mới hoặc yếu, dưới 100 bài, entity dưới 100. Đối thủ đã có blog.",
-      "Google Maps dưới 100 review, ít đăng bài.",
-      "",
-      "Website đã đầu tư nội dung, nhiều từ khóa chính ở trang 2 - 3.",
-    ]);
-    expect(cases[0].variants![0].result).toBe("Tên ra trang 1");
-  });
-
-  const pick = (criteria: Record<string, string>) => {
-    const c = client({ business: { criteria } } as Partial<Client>);
-    const defs = X.map((x) => (x.code === "MAP-REV" ? { ...x, weak: "< 100", strong: "> 1.000" } : x));
-    return suggestCase(cases.filter((x) => x.code !== "X3"), evaluateCriteria(defs, c), c); // mục tiêu SEO: X1, X2, X4
+describe("số SEO lấy qua kết nối", () => {
+  const read = (chi_so: unknown[]) => {
+    const r = parseScanResult(JSON.stringify({ chi_so, nhan_dinh: "ok", van_de: [] }), [...X, ...AGENCY]);
+    if (!r.ok) throw new Error(r.errors.join());
+    // Mục app tự tính và Tripadvisor (sale nhập) không bị báo thiếu.
+    expect(r.warnings.join()).not.toMatch(/BUDGET-SIGN|SEO-BL-RATIO|TRIP-/);
+    const defs = X.map((c) =>
+      c.code === "SEO-BL-RATIO" ? { ...c, weak: "> 3", strong: "0 - 3" }
+      : c.code === "SEO-DR" ? { ...c, weak: "0 - 10", mid: "11 - 20", strong: "> 20" }
+      : c.code === "BUDGET-SIGN" ? { ...c, note: "Phân loại: Có ngân sách, Chưa rõ" } : c,
+    );
+    return new Map(evaluateCriteria(defs, client({ scan: { ...r.result, team: "x" } as Client["scan"] })).map((x) => [x.code, x]));
   };
-  const newSite = { "WEB-POSTS": "Yếu", ENTITY: "Yếu", "PRESS-LOCAL": "Yếu" };
-  it("web mới ra X1, web có nền ra X4", () => {
-    expect(pick(newSite).pick).toBe("X1");
-    expect(pick({ "WEB-POSTS": "Mạnh", ENTITY: "Mạnh", "PRESS-LOCAL": "Mạnh", "SEO-KW-RANK": "Top 11 - 30" }).pick).toBe("X4");
+
+  it("chấm theo ngưỡng, app tự tính tỷ lệ backlink và dấu hiệu ngân sách", () => {
+    const out = read([
+      { ma: "PRESS-BIG", gia_tri: 5 },
+      { ma: "SEO-DR", gia_tri: 8, don_vi: "(Ahrefs)" },
+      { ma: "SEO-BACKLINK", gia_tri: 2000 },
+      { ma: "SEO-TRAFFIC", gia_tri: 500 },
+    ]);
+    expect(out.get("SEO-DR")).toMatchObject({ level: "Yếu", value: "8 (Ahrefs)", source: "Claude quét" });
+    expect(out.get("SEO-BL-RATIO")).toMatchObject({ level: "Yếu", num: 4 });
+    expect(out.get("BUDGET-SIGN")!.category).toBe("Có ngân sách");
   });
-  it("web và Maps cùng yếu thì X1 hoà X2, app để sale chọn thay vì tự chọn", () => {
-    expect(pick({ ...newSite, "MAP-REV": "50", "MAP-POST": "Yếu", "LOCAL-NEED": "Có" })).toMatchObject({ pick: null, reason: "Hoà giữa X1, X2 — cần người chọn." });
-  });
-  it("chưa biết thứ hạng từ khóa thì không tự chọn X4", () => {
-    expect(pick({ "WEB-POSTS": "Mạnh" }).pick).toBeNull();
+
+  it("chưa có kết nối thì ghi chưa đo được, không chấm Yếu", () => {
+    const out = read([{ ma: "SEO-DR", gia_tri: null, khong_ro: "chưa đo được, chưa có kết nối Ahrefs" }]);
+    expect(out.get("SEO-DR")).toMatchObject({ level: "Không rõ", source: "Chưa có dữ liệu" });
+    expect(out.get("SEO-DR")!.evidence).toContain("chưa đo được");
   });
 });
 

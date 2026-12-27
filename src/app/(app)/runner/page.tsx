@@ -183,6 +183,7 @@ function Setup({ admin }: { admin: boolean }) {
       <div className="space-y-4 pb-5 text-sm">
         <ol className="list-decimal space-y-1.5 pl-5">
           <li>Mở Claude Desktop và Chrome trên PC công ty. Chrome đã cài Claude in Chrome, đã đăng nhập app này bằng tài khoản người chạy.</li>
+          <li>Khách Team X: gắn kết nối Ahrefs, Semrush (loại chính thức) vào tài khoản Claude này. Chưa gắn thì DR, AS, traffic, backlink để trống cho sale nhập.</li>
           <li>Trong Claude Desktop, bật cài đặt giữ máy luôn thức (Keep computer awake).</li>
           <li>Sao chép lệnh dưới đây, dán vào Claude Desktop để tạo lịch 5 phút.</li>
           <li>Bấm chạy thử một lượt, chọn cho phép luôn ở các câu hỏi quyền. Dòng trạng thái phía trên chuyển xanh là được.</li>

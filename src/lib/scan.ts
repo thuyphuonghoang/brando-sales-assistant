@@ -20,6 +20,7 @@ function links(client: Client): Record<ScanPlatform, string | undefined> {
     tiktok: i.tiktok,
     ota: ota || undefined,
     google: undefined,
+    seo: undefined,
   };
 }
 
@@ -56,7 +57,9 @@ export function buildScanPrompt(client: Client, criteria: Criterion[], team: Ser
       ? `- ${p.label}: ĐANG TẠM NGỪNG, không mở. Ghi mọi chỉ số của kênh này là không rõ với lý do "nền tảng tạm ngừng".`
       : p.key === "google"
         ? `- ${p.label}: tìm tên thương hiệu trên Google và Google Tin tức${l.website ? `, đối chiếu với ${l.website}` : ""}`
-        : `- ${p.label}: ${l[p.key] || "chưa có link, tìm theo tên và thành phố"}`,
+        : p.key === "seo"
+          ? `- ${p.label}: ${l.website ? `tra tên miền của ${l.website}, mỗi chỉ số một lượt` : "chưa có website; tìm được website đúng của khách thì tra tên miền đó, không có thì ghi không rõ"}`
+          : `- ${p.label}: ${l[p.key] || "chưa có link, tìm theo tên và thành phố"}`,
   );
   const others = SCAN_PLATFORMS.filter((p) => !needed.has(p.key) && !paused.includes(p.key) && l[p.key]).map((p) => `${p.label} ${l[p.key]}`);
   const skills = platforms.flatMap((p) => ("skill" in p && !paused.includes(p.key) ? [`${p.label} theo skill ${p.skill}`] : []));

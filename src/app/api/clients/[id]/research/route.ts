@@ -6,7 +6,6 @@ import { findBusiness, findCompetitors } from "@/server/google/places";
 import { fetchMapsExtra } from "@/server/google/outscraper";
 import { auditPhotos } from "@/server/google/photos";
 import { fetchSeoMetrics } from "@/server/google/dataforseo";
-import { HIDDEN_CRITERIA } from "@/lib/hidden-criteria";
 import { domainOf } from "@/lib/seo-metrics";
 import { findBrandSignals, findOnMapsViaSerper, findOtaHints, serperKey } from "@/server/google/serper";
 import { researchOnGoogle } from "@/server/google/web-search";
@@ -50,14 +49,14 @@ export const POST = handle(async (_req: Request, ctx: RouteContext<"/api/clients
   const teamX = (await loadClientTeam(client, user)) === "x";
   const extras = maps.then(async ({ place, competitors }) => {
     const city = place?.address?.split(",").map((x) => x.trim()).filter(Boolean).at(-2);
-    // Team X: DR, backlink, traffic tự nhiên của website (DataForSEO) thay cho tra tay Ahrefs / Semrush. Đang ẩn (hidden-criteria.ts) nên không gọi, khỏi tốn phí.
+    // Team X: DR, backlink, traffic tự nhiên của website (DataForSEO), chỉ khi bật DATAFORSEO_ENABLED.
     const domain = domainOf(client.inputs.website || place?.website);
     const [mapsExtra, photoAudit, otaHints, brandSignals, seoMetrics] = await Promise.all([
       place ? fetchMapsExtra(place) : Promise.resolve(null),
       auditPhotos(place),
       findOtaHints(client, city, place?.name),
       teamX ? findBrandSignals(place?.name || client.name, competitors.map((c) => c.name)) : Promise.resolve(null),
-      teamX && domain && !HIDDEN_CRITERIA.has("SEO-DR") ? fetchSeoMetrics(domain) : Promise.resolve(null),
+      teamX && domain ? fetchSeoMetrics(domain) : Promise.resolve(null),
     ]);
     return { mapsExtra, photoAudit, otaHints, brandSignals, seoMetrics };
   });
