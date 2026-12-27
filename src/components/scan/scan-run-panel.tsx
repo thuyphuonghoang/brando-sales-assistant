@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { toast } from "sonner";
+import { laneOf } from "@/lib/scan-scope";
 import type { ScanRequest } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -15,6 +16,7 @@ async function post(url: string, body: unknown): Promise<{ ok: boolean; data: Ch
 
 /** Người chạy: sao chép lệnh cho Claude in Chrome, dán khối kết quả, kiểm khuôn rồi lưu. */
 export function ScanRunPanel({ r }: { r: ScanRequest }) {
+  const auto = laneOf(r) === "auto";
   const [prompt, setPrompt] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [check, setCheck] = useState<Check | null>(null);
@@ -48,7 +50,7 @@ export function ScanRunPanel({ r }: { r: ScanRequest }) {
     }
     setCheck(data);
     if (data.saved) {
-      toast.success(`Đã lưu ${data.values} chỉ số cho ${r.clientName}. Yêu cầu đã xong.`);
+      toast.success(`Đã lưu ${data.values} chỉ số cho ${r.clientName}. ${auto ? "Kết quả đang chờ sale kiểm." : "Yêu cầu đã xong."}`);
       setText("");
     }
   };
@@ -59,7 +61,11 @@ export function ScanRunPanel({ r }: { r: ScanRequest }) {
         <Button size="sm" onClick={copy} disabled={busy} data-testid="copy-prompt">
           Sao chép lệnh cho Claude
         </Button>
-        <span className="text-xs text-muted-foreground">Dán lệnh vào Claude in Chrome, chờ Claude trả khối JSON, kiểm các số rồi dán vào ô dưới.</span>
+        <span className="text-xs text-muted-foreground">
+          {auto
+            ? "Tác vụ trên PC làm theo lệnh này, dán khối JSON vào ô dưới rồi lưu. Sale kiểm số sau."
+            : "Dán lệnh vào Claude in Chrome, chờ Claude trả khối JSON, kiểm các số rồi dán vào ô dưới."}
+        </span>
       </div>
       {prompt && (
         <details>

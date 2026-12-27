@@ -10,6 +10,7 @@ import { SourceBadge } from "@/components/source-badge";
 import { StandardScoreCard } from "./standard-score";
 import { ScanRequestCard } from "@/components/scan/scan-request-card";
 import { ScanResultCard } from "@/components/scan/scan-result-card";
+import { ScanReviewCard } from "@/components/scan/scan-review-card";
 import { useScanConfig } from "@/hooks/scan-queue";
 import { WebsiteCard } from "./website-card";
 import { WebResearchCard } from "./web-research-card";
@@ -147,6 +148,7 @@ export function ResearchTab({ client, locks }: { client: Client; locks: Record<s
   return (
     <div className="space-y-4">
       <ScanRequestCard client={client} />
+      <ScanReviewCard client={client} />
       <ScanResultCard client={client} />
 
       <Card>

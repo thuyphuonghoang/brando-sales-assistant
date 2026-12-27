@@ -21,6 +21,16 @@ export function useOpenQueue(): { data: ScanRequest[]; loading: boolean } {
   return { data: queueOrder(q.data), loading: q.loading };
 }
 
+/** Kết quả Claude tự quét đang chờ sale kiểm, cũ trước. */
+export function useReviewQueue(): ScanRequest[] {
+  const ok = useOk();
+  const q = useQuery<ScanRequest>(
+    ok ? () => query(collection(firebase().db, "scanQueue"), where("status", "==", "review")) : null,
+    ok ? "scanQueue:review" : "none",
+  );
+  return [...q.data].sort((a, b) => a.createdAt - b.createdAt);
+}
+
 /** 30 yêu cầu gần nhất, kể cả đã xong (cho trang Hàng chờ). */
 export function useRecentQueue(): ScanRequest[] {
   const ok = useOk();

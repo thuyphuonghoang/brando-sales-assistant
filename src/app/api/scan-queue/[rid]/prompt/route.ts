@@ -1,4 +1,5 @@
 import { buildScanPrompt } from "@/lib/scan";
+import { scopeCriteria } from "@/lib/scan-scope";
 import { requireUser } from "@/server/auth";
 import { loadCatalog } from "@/server/google/sheets";
 import { handle } from "@/server/http";
@@ -10,6 +11,7 @@ export const GET = handle(async (_req: Request, ctx: RouteContext<"/api/scan-que
   const user = await requireUser();
   const { rid } = await ctx.params;
   const { request, client } = await loadRunningScan(user, rid);
-  const [{ criteria }, config] = await Promise.all([loadCatalog(request.serviceTeam), loadScanConfig()]);
-  return { prompt: buildScanPrompt(client, criteria, request.serviceTeam, config.pausedPlatforms), criteria: criteria.length, paused: config.pausedPlatforms };
+  const [catalog, config] = await Promise.all([loadCatalog(request.serviceTeam), loadScanConfig()]);
+  const criteria = scopeCriteria(catalog.criteria, request.scope);
+  return { prompt: buildScanPrompt(client, criteria, request.serviceTeam, config.pausedPlatforms, request.scope), criteria: criteria.length, paused: config.pausedPlatforms };
 });

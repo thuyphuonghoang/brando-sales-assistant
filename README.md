@@ -41,6 +41,15 @@ Chạy một test: `npx vitest run tests/unit -t "tính tiền"` hoặc `npm run
 7. **Email** (@nhắc tên, mời hỗ trợ, tài khoản mới chờ duyệt): cài Firebase Extension *Trigger Email from Firestore* trỏ vào collection `mail`.
 8. **Hosting**: Firebase App Hosting (hoặc Cloud Run). Đặt các biến trong `.env.example` làm secrets/env; `GOOGLE_MODE=live`, `NEXT_PUBLIC_USE_EMULATORS=false`, bỏ `FIRESTORE_EMULATOR_HOST` / `FIREBASE_AUTH_EMULATOR_HOST`.
 
+## Hàng chờ quét
+
+Mỗi lần sale gửi yêu cầu quét, app tách thành hai phần (trang `/queue`):
+
+- **Website, Claude tự quét:** chỉ các tiêu chí `WEB-`. Một tác vụ theo lịch của Claude Desktop trên PC văn phòng nhận từng yêu cầu ở hàng này. Kết quả sang trạng thái "Chờ kiểm"; sale phụ trách bấm "Dùng số này" ở tab Research thì số mới được chấm điểm.
+- **Người chạy quét:** Google Maps, Facebook, Instagram, TikTok, Booking, Agoda và câu hỏi thêm. Người chạy cố định làm như trước. Tác vụ theo lịch không làm phần này.
+
+Khách chưa có link website thì chỉ có phần của người chạy. Tripadvisor không nằm trong lệnh quét: sale tự đọc và nhập ở bảng Chấm theo Bộ chuẩn.
+
 ## Định dạng Google Sheets
 
 | Sheet | Cột (hàng 1) |

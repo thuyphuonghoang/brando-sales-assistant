@@ -3,8 +3,9 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { positionOf } from "@/lib/scan-queue";
-import type { Client } from "@/lib/types";
+import { inLane, isOpen, positionOf } from "@/lib/scan-queue";
+import { laneOf } from "@/lib/scan-scope";
+import type { Client, ScanRequest } from "@/lib/types";
 import { useClientQueue, useOpenQueue } from "@/hooks/scan-queue";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,7 +21,9 @@ export function ScanRequestCard({ client }: { client: Client }) {
 
   const lastScan = mine.find((r) => r.kind === "scan");
   const questions = mine.filter((r) => r.kind === "question");
-  const scanOpen = lastScan && (lastScan.status === "waiting" || lastScan.status === "running");
+  // Một lần gửi có thể gồm hai phần (website và các kênh khác), tạo cùng lúc.
+  const parts = lastScan ? mine.filter((r) => r.kind === "scan" && r.createdAt === lastScan.createdAt).sort((a) => (laneOf(a) === "auto" ? -1 : 1)) : [];
+  const scanOpen = mine.some((r) => r.kind === "scan" && (isOpen(r) || r.status === "review"));
 
   const send = async (body: { kind: "scan" } | { kind: "question"; question: string }) => {
     setBusy(true);
@@ -42,14 +45,15 @@ export function ScanRequestCard({ client }: { client: Client }) {
       toast.error((e as Error).message);
     }
   };
-  const pos = (rid: string) => positionOf(open, rid);
+  const pos = (r: ScanRequest) => positionOf(inLane(open, laneOf(r)), r.id);
 
   return (
     <Card data-testid="scan-request">
       <CardHeader>
         <CardTitle>Quét các kênh bằng Claude</CardTitle>
         <CardDescription>
-          Người chạy cố định mở các kênh của khách trên PC văn phòng và đọc số liệu theo Bộ chuẩn. Yêu cầu chạy lần lượt theo thứ tự gửi, xem ở{" "}
+          Claude tự quét website của khách, bạn kiểm số rồi mới dùng. Người chạy cố định quét các kênh còn lại trên PC văn phòng. Riêng Tripadvisor bạn tự đọc và
+          nhập ở bảng Chấm theo Bộ chuẩn bên dưới. Yêu cầu chạy lần lượt theo thứ tự gửi, xem ở{" "}
           <Link className="underline" href="/queue">
             Hàng chờ
           </Link>
@@ -58,24 +62,30 @@ export function ScanRequestCard({ client }: { client: Client }) {
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
         <div className="flex flex-wrap items-center gap-3">
-          <Button onClick={() => send({ kind: "scan" })} disabled={busy || !!scanOpen} data-testid="request-scan">
+          <Button onClick={() => send({ kind: "scan" })} disabled={busy || scanOpen} data-testid="request-scan">
             {lastScan ? "Gửi yêu cầu quét lại" : "Gửi yêu cầu quét"}
           </Button>
-          {lastScan && (
-            <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
-              <ScanStatusBadge status={lastScan.status} />
-              {lastScan.status === "waiting" && pos(lastScan.id) && <span data-testid="scan-position">Số thứ tự {pos(lastScan.id)}</span>}
-              {lastScan.status === "running" && lastScan.runnerName && <span>{lastScan.runnerName} đang quét</span>}
-              {lastScan.status === "failed" && lastScan.note && <span className="text-destructive">{lastScan.note}</span>}
-              <span className="text-xs">Gửi lúc {when(lastScan.createdAt)}</span>
-              {lastScan.status === "waiting" && (
-                <Button size="xs" variant="outline" onClick={() => cancel(lastScan.id)}>
-                  Huỷ
-                </Button>
-              )}
-            </span>
-          )}
+          {lastScan && <span className="text-xs text-muted-foreground">Gửi lúc {when(lastScan.createdAt)}</span>}
         </div>
+        {parts.length > 0 && (
+          <ul className="space-y-1" data-testid="scan-parts">
+            {parts.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center gap-2 text-muted-foreground">
+                <span className="text-foreground">{r.scope === "web" ? "Website" : r.scope === "other" ? "Các kênh khác" : "Mọi kênh"}</span>
+                <ScanStatusBadge status={r.status} />
+                {r.status === "waiting" && pos(r) && <span data-testid="scan-position">Số thứ tự {pos(r)}</span>}
+                {r.status === "running" && <span>{laneOf(r) === "auto" ? "Claude đang tự quét" : `${r.runnerName ?? "Người chạy"} đang quét`}</span>}
+                {r.status === "review" && <span>Kiểm số ở khung bên dưới</span>}
+                {r.status === "failed" && r.note && <span className="text-destructive">{r.note}</span>}
+                {r.status === "waiting" && (
+                  <Button size="xs" variant="outline" onClick={() => cancel(r.id)}>
+                    Huỷ
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
 
         <div className="space-y-2">
           <div className="font-medium">Câu hỏi thêm</div>
@@ -86,7 +96,7 @@ export function ScanRequestCard({ client }: { client: Client }) {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">{q.question}</span>
                     <ScanStatusBadge status={q.status} />
-                    {q.status === "waiting" && pos(q.id) && <span className="text-xs text-muted-foreground">Số thứ tự {pos(q.id)}</span>}
+                    {q.status === "waiting" && pos(q) && <span className="text-xs text-muted-foreground">Số thứ tự {pos(q)}</span>}
                     <span className="text-xs text-muted-foreground">
                       {q.requestedByName}, {when(q.createdAt)}
                     </span>

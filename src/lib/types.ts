@@ -238,6 +238,8 @@ export interface Client {
   seoMetrics?: SeoMetrics | null;
   /** Kết quả người chạy cố định dán từ Claude in Chrome (Hàng chờ quét). Ưu tiên sau Sales nhập, trước số app tự đo. */
   scan?: ScanResult | null;
+  /** Kết quả Claude tự quét đang chờ sale kiểm, theo id yêu cầu. Chưa dùng để chấm điểm. Chỉ server ghi. */
+  scanPending?: Record<string, ScanResult> | null;
   researchedAt?: number | null;
   createdAt: number;
   updatedAt: number;
@@ -246,10 +248,14 @@ export interface Client {
 // ---------- Hàng chờ quét (Claude in Chrome trên PC văn phòng) ----------
 /** scan = quét hiện trạng các kênh của khách; question = câu hỏi thêm của sale về khách đã quét. */
 export type ScanKind = "scan" | "question";
-export type ScanStatus = "waiting" | "running" | "done" | "failed" | "cancelled";
+/** review = Claude tự quét xong, chờ sale kiểm trước khi số được dùng. */
+export type ScanStatus = "waiting" | "running" | "review" | "done" | "failed" | "cancelled";
+/** web = chỉ website (Claude tự chạy theo lịch); other = các kênh còn lại (người chạy). Không có = mọi kênh. */
+export type ScanScope = "web" | "other";
 export const SCAN_STATUS_LABELS: Record<ScanStatus, string> = {
   waiting: "Chờ",
   running: "Đang quét",
+  review: "Chờ kiểm",
   done: "Xong",
   failed: "Không quét được",
   cancelled: "Đã huỷ",
@@ -263,6 +269,7 @@ export interface ScanRequest {
   clientName: string;
   /** Team dịch vụ của sale gửi yêu cầu: quyết định checklist tiêu chí trong mẫu lệnh. */
   serviceTeam: ServiceTeam;
+  scope?: ScanScope | null;
   question?: string;
   answer?: string;
   status: ScanStatus;
@@ -296,6 +303,18 @@ export interface ScanValue {
   unit?: string;
 }
 
+/** Nhận định của một phần quét (website, các kênh khác, hoặc mọi kênh). */
+export interface ScanPart {
+  summary: string;
+  problems: { problem: string; solution: string }[];
+  needsConfirm: string[];
+  pastedAt: number;
+  pastedByName: string;
+  /** Người bấm "Dùng số này" cho phần Claude tự quét. */
+  checkedAt?: number;
+  checkedByName?: string;
+}
+
 /** Khối kết quả quét đã kiểm khuôn, lưu ở clients/{id}.scan. */
 export interface ScanResult {
   /** Chỉ số theo mã tiêu chí Bộ chuẩn. */
@@ -309,6 +328,8 @@ export interface ScanResult {
   needsConfirm: string[];
   team: ServiceTeam;
   requestId: string;
+  /** Nhận định theo từng phần, để quét lại một phần không làm mất phần kia. */
+  parts?: Partial<Record<ScanScope | "all", ScanPart>>;
   pastedAt: number;
   pastedBy: string;
   pastedByName: string;

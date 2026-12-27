@@ -1,11 +1,17 @@
 // Hàng chờ quét: thứ tự và quyền thao tác. Thuần logic, dùng chung server + client.
-// Một người chạy cố định làm lần lượt từng yêu cầu theo thời gian gửi (cũ trước).
+// Hai hàng riêng, mỗi hàng chạy lần lượt theo thời gian gửi (cũ trước): website do Claude tự quét, còn lại do người chạy cố định.
+import { laneOf, type ScanLane } from "./scan-scope";
 import type { AppUser, ScanRequest, ScanStatus } from "./types";
 
 export const OPEN_STATUSES: ScanStatus[] = ["waiting", "running"];
 
 export function isOpen(r: Pick<ScanRequest, "status">): boolean {
   return OPEN_STATUSES.includes(r.status);
+}
+
+/** Yêu cầu của một hàng. */
+export function inLane<T extends Pick<ScanRequest, "scope">>(rs: T[], lane: ScanLane): T[] {
+  return rs.filter((r) => laneOf(r) === lane);
 }
 
 /** Yêu cầu đang mở, đang quét lên đầu, sau đó theo thời gian gửi. */
@@ -31,11 +37,12 @@ export function canCancel(u: Pick<AppUser, "uid" | "role">, r: Pick<ScanRequest,
   return r.status === "waiting" && (u.role === "admin" || u.uid === r.requestedBy);
 }
 
-/** Chuyển trạng thái hợp lệ. Chỉ một yêu cầu được "đang quét" tại một thời điểm (kiểm ở server). */
+/** Chuyển trạng thái hợp lệ. Mỗi hàng chỉ một yêu cầu được "đang quét" tại một thời điểm (kiểm ở server). */
 export function canMove(from: ScanStatus, to: ScanStatus): boolean {
   const next: Record<ScanStatus, ScanStatus[]> = {
     waiting: ["running", "cancelled"],
-    running: ["done", "failed", "waiting"],
+    running: ["review", "done", "failed", "waiting"],
+    review: ["done", "failed"],
     done: [],
     failed: ["waiting"],
     cancelled: [],

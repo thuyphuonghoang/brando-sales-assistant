@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { canCancel, canMove, canRun } from "@/lib/scan-queue";
+import { laneOf } from "@/lib/scan-scope";
 import type { ScanRequest, ScanStatus } from "@/lib/types";
 import { HttpError, requireUser } from "@/server/auth";
 import { adminDb } from "@/server/firebase-admin";
 import { handle } from "@/server/http";
 import { logActivity } from "@/server/mail";
+import { loadScanConfig } from "@/server/scan";
 
 const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("start") }),
@@ -30,6 +32,7 @@ export const POST = handle(async (req: Request, ctx: RouteContext<"/api/scan-que
   const body = Body.parse(await req.json());
   const db = adminDb();
   const ref = db.collection("scanQueue").doc(rid);
+  const paused = body.action === "start" ? (await loadScanConfig()).pausedPlatforms : [];
 
   const r = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -42,13 +45,15 @@ export const POST = handle(async (req: Request, ctx: RouteContext<"/api/scan-que
     } else if (!canRun(user)) {
       throw new HttpError(403, "Chỉ người chạy cố định hoặc admin làm được thao tác này");
     }
-    if (!canMove(r.status, to)) throw new HttpError(409, "Yêu cầu đã đổi trạng thái, tải lại trang");
+    // Kết quả đang chờ kiểm chỉ đổi qua /api/scan-queue/[rid]/review.
+    if (r.status === "review" || !canMove(r.status, to)) throw new HttpError(409, "Yêu cầu đã đổi trạng thái, tải lại trang");
     if (body.action === "answer" && r.kind !== "question") throw new HttpError(400, "Yêu cầu quét được đóng bằng cách dán khối kết quả");
 
     if (body.action === "start") {
-      // Một người chạy, một PC: chỉ quét một yêu cầu tại một thời điểm.
-      const running = await tx.get(db.collection("scanQueue").where("status", "==", "running").limit(1));
-      const other = running.docs.find((d) => d.id !== rid);
+      if (laneOf(r) === "auto" && paused.includes("website")) throw new HttpError(409, "Quét website đang tạm ngừng. Admin bật lại ở trang Quản trị.");
+      // Mỗi hàng (tự quét website, người chạy) chỉ quét một yêu cầu tại một thời điểm.
+      const running = await tx.get(db.collection("scanQueue").where("status", "==", "running"));
+      const other = running.docs.find((d) => d.id !== rid && laneOf(d.data() as ScanRequest) === laneOf(r));
       if (other) throw new HttpError(409, `Đang quét "${(other.data() as ScanRequest).clientName}". Làm xong yêu cầu đó rồi nhận tiếp.`);
     }
 

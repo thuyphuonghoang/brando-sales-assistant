@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { canCancel, canMove, canRun, positionOf, queueOrder } from "@/lib/scan-queue";
+import { canCancel, canMove, canRun, inLane, positionOf, queueOrder } from "@/lib/scan-queue";
 
-const r = (id: string, status: "waiting" | "running" | "done" | "failed" | "cancelled", createdAt: number) => ({ id, status, createdAt });
+const r = (id: string, status: "waiting" | "running" | "review" | "done" | "failed" | "cancelled", createdAt: number) => ({ id, status, createdAt });
 
 describe("hàng chờ quét", () => {
   const rs = [r("c", "waiting", 30), r("a", "waiting", 10), r("done", "done", 1), r("b", "running", 20)];
@@ -32,5 +32,20 @@ describe("hàng chờ quét", () => {
     expect(canMove("failed", "waiting")).toBe(true);
     expect(canMove("done", "running")).toBe(false);
     expect(canMove("waiting", "done")).toBe(false);
+  });
+});
+
+describe("hai hàng riêng", () => {
+  it("yêu cầu website vào hàng tự quét, yêu cầu cũ và câu hỏi vào hàng người chạy", () => {
+    const rs = [{ id: "w", scope: "web" as const }, { id: "o", scope: "other" as const }, { id: "old" }];
+    expect(inLane(rs, "auto").map((x) => x.id)).toEqual(["w"]);
+    expect(inLane(rs, "runner").map((x) => x.id)).toEqual(["o", "old"]);
+  });
+  it("chờ kiểm chỉ sang xong hoặc không quét được, không còn trong hàng", () => {
+    expect(canMove("running", "review")).toBe(true);
+    expect(canMove("review", "done")).toBe(true);
+    expect(canMove("review", "failed")).toBe(true);
+    expect(canMove("review", "waiting")).toBe(false);
+    expect(queueOrder([r("x", "review", 1)])).toEqual([]);
   });
 });

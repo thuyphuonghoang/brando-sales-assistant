@@ -1,6 +1,7 @@
 // Chấm điểm theo Bộ chuẩn (tab Tiêu chí) và gợi ý case (tab Case). Thuần logic, dùng chung server + client.
 // Ngưỡng đọc thẳng từ chữ trong sheet ("< 100", "100 - 500", "Top 10"), sửa sheet là đổi cách chấm.
 // Tiêu chí không đo tự động được thì dùng giá trị sales nhập; thiếu cả hai → "Không rõ", không đoán.
+import { scannedAt } from "./scan-scope";
 import { describeLangs, langStats, matchAreaOption, suggestArea } from "./area";
 import { describeHint } from "./ota-hints";
 import { lowShare, pct, replyShare } from "./outscraper";
@@ -402,7 +403,8 @@ function autoValue(c: Criterion, client: Client): Auto | null {
 function scanValue(c: Criterion, client: Client): Omit<CriterionResult, "code" | "channel" | "label" | "scored" | "hint"> | null {
   const v = client.scan?.values?.[c.code];
   if (!v) return null;
-  const evidence = `Claude quét trên màn hình${client.scan?.pastedAt ? ` ngày ${new Date(client.scan.pastedAt).toLocaleDateString("vi-VN")}` : ""}`;
+  const at = scannedAt(client.scan, c.code);
+  const evidence = `Claude quét trên màn hình${at ? ` ngày ${new Date(at).toLocaleDateString("vi-VN")}` : ""}`;
   const value = v.unit ? `${v.raw} ${v.unit}` : v.raw;
   const word = LEVELS.find((l) => l.toLowerCase() === v.raw.trim().toLowerCase());
   if (word) return { level: word, value, evidence, source: "Claude quét" };

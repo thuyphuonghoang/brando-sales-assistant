@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 const VARIANT: Record<ScanStatus, "default" | "secondary" | "destructive" | "outline"> = {
   waiting: "outline",
   running: "default",
+  review: "default",
   done: "secondary",
   failed: "destructive",
   cancelled: "outline",

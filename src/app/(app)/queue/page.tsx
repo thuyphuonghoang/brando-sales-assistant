@@ -3,9 +3,10 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { canCancel, canRun, isOpen } from "@/lib/scan-queue";
+import { canCancel, canRun, inLane, isOpen } from "@/lib/scan-queue";
+import type { ScanLane } from "@/lib/scan-scope";
 import { SERVICE_TEAM_LABELS, type ScanRequest } from "@/lib/types";
-import { useOpenQueue, useRecentQueue } from "@/hooks/scan-queue";
+import { useOpenQueue, useRecentQueue, useReviewQueue } from "@/hooks/scan-queue";
 import { useAuth } from "@/components/auth-provider";
 import { PageHeader } from "@/components/page-header";
 import { ScanAlertCard } from "@/components/scan/scan-alerts";
@@ -26,14 +27,29 @@ async function act(rid: string, body: Record<string, unknown>, ok: string) {
   }
 }
 
-/** Hàng chờ quét: sale xem số thứ tự; người chạy cố định nhận từng yêu cầu, quét trên PC văn phòng, rồi đóng yêu cầu. */
+const LANES: { lane: ScanLane; title: string; description: string; testId: string }[] = [
+  {
+    lane: "auto",
+    title: "Website, Claude tự quét",
+    description: "Tác vụ theo lịch trên PC văn phòng nhận lần lượt. Kết quả chờ sale kiểm rồi mới dùng để chấm điểm.",
+    testId: "queue-auto",
+  },
+  {
+    lane: "runner",
+    title: "Người chạy quét",
+    description: "Google Maps, Facebook, Instagram, TikTok, Booking, Agoda và câu hỏi thêm. Người chạy cố định nhận từng yêu cầu, tác vụ theo lịch không làm phần này.",
+    testId: "queue-open",
+  },
+];
+
+/** Hàng chờ quét, hai hàng riêng: website Claude tự quét theo lịch, và phần người chạy cố định quét trên PC văn phòng. */
 export default function QueuePage() {
   const { user } = useAuth();
   const { data: open, loading } = useOpenQueue();
-  const recent = useRecentQueue().filter((r) => !isOpen(r));
+  const recent = useRecentQueue().filter((r) => !isOpen(r) && r.status !== "review");
+  const review = useReviewQueue();
   if (!user) return null;
   const runner = canRun(user);
-  const someoneRunning = open.some((r) => r.status === "running");
 
   return (
     <div className="space-y-6">
@@ -41,29 +57,62 @@ export default function QueuePage() {
         title="Hàng chờ quét"
         description={
           runner
-            ? "Nhận yêu cầu trên cùng, quét trên PC văn phòng bằng Claude in Chrome, rồi đóng yêu cầu trước khi nhận yêu cầu tiếp theo."
-            : "Yêu cầu của cả đội sale, chạy lần lượt theo thứ tự gửi. Người chạy cố định làm từng yêu cầu trên PC văn phòng."
+            ? "Nhận yêu cầu trên cùng của hàng Người chạy quét, quét bằng Claude in Chrome, rồi đóng yêu cầu trước khi nhận yêu cầu tiếp theo."
+            : "Yêu cầu của cả đội sale, mỗi hàng chạy lần lượt theo thứ tự gửi."
         }
       />
 
-      <Card data-testid="queue-open">
-        <CardHeader>
-          <CardTitle>Đang chờ ({open.length})</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <p className="text-sm text-muted-foreground">Đang tải…</p>
-          ) : open.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Không có yêu cầu nào trong hàng chờ.</p>
-          ) : (
-            <ol className="divide-y">
-              {open.map((r, i) => (
-                <QueueRow key={r.id} r={r} index={i + 1} runner={runner} canStart={runner && !someoneRunning && i === 0} />
+      {LANES.map(({ lane, title, description, testId }) => {
+        const rows = inLane(open, lane);
+        const running = rows.some((r) => r.status === "running");
+        return (
+          <Card key={lane} data-testid={testId}>
+            <CardHeader>
+              <CardTitle>
+                {title} ({rows.length})
+              </CardTitle>
+              <CardDescription>{description}</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {loading ? (
+                <p className="text-sm text-muted-foreground">Đang tải…</p>
+              ) : rows.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Không có yêu cầu nào trong hàng này.</p>
+              ) : (
+                <ol className="divide-y">
+                  {rows.map((r, i) => (
+                    <QueueRow key={r.id} r={r} index={i + 1} runner={runner} canStart={runner && !running && i === 0} />
+                  ))}
+                </ol>
+              )}
+            </CardContent>
+          </Card>
+        );
+      })}
+
+      {review.length > 0 && (
+        <Card data-testid="queue-review">
+          <CardHeader>
+            <CardTitle>Chờ kiểm ({review.length})</CardTitle>
+            <CardDescription>Sale phụ trách mở khách, vào tab Research và bấm Dùng số này hoặc Không dùng.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y text-sm">
+              {review.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center gap-2 py-2">
+                  <ScanStatusBadge status={r.status} />
+                  <Link className="font-medium underline-offset-2 hover:underline" href={`/clients/${r.clientId}`}>
+                    {r.clientName}
+                  </Link>
+                  <span className="text-xs text-muted-foreground">
+                    {r.requestedByName} · quét xong {when(r.finishedAt)}
+                  </span>
+                </li>
               ))}
-            </ol>
-          )}
-        </CardContent>
-      </Card>
+            </ul>
+          </CardContent>
+        </Card>
+      )}
 
       {runner && <ScanAlertCard />}
 
@@ -83,7 +132,7 @@ export default function QueuePage() {
                   <Link className="font-medium underline-offset-2 hover:underline" href={`/clients/${r.clientId}`}>
                     {r.clientName}
                   </Link>
-                  <span className="text-muted-foreground">{r.kind === "scan" ? "Quét các kênh" : `Hỏi: ${r.question}`}</span>
+                  <span className="text-muted-foreground">{r.kind === "scan" ? (r.scope === "web" ? "Quét website" : "Quét các kênh") : `Hỏi: ${r.question}`}</span>
                   <span className="text-xs text-muted-foreground">
                     {r.requestedByName} · xong {when(r.finishedAt)}
                   </span>
@@ -131,7 +180,7 @@ function QueueRow({ r, index, runner, canStart }: { r: ScanRequest; index: numbe
         <Link className="font-medium underline-offset-2 hover:underline" href={`/clients/${r.clientId}`}>
           {r.clientName}
         </Link>
-        <span className="text-muted-foreground">{r.kind === "scan" ? `Quét các kênh · ${SERVICE_TEAM_LABELS[r.serviceTeam]}` : "Câu hỏi thêm"}</span>
+        <span className="text-muted-foreground">{r.kind === "scan" ? `${r.scope === "web" ? "Quét website" : "Quét các kênh"} · ${SERVICE_TEAM_LABELS[r.serviceTeam]}` : "Câu hỏi thêm"}</span>
         <span className="text-xs text-muted-foreground">
           {r.requestedByName} · gửi {when(r.createdAt)}
           {r.status === "running" && r.runnerName ? ` · ${r.runnerName} nhận ${when(r.startedAt)}` : ""}
