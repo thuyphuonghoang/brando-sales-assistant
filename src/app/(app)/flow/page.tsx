@@ -6,18 +6,20 @@ import { CheckIcon, CircleIcon, LoaderIcon, TriangleAlertIcon } from "lucide-rea
 import { api } from "@/lib/api";
 import { clientTeam } from "@/lib/client-team";
 import { firebase } from "@/lib/firebase/client";
-import { buildFlowRow, latestScans, platformLabel, sortFlow, type FlowQuote, type FlowRow, type FlowStep, type FlowStepState } from "@/lib/flow";
+import { buildFlowRow, latestScans, pickedByClaude, platformLabel, sortFlow, type FlowQuote, type FlowRow, type FlowStep, type FlowStepState } from "@/lib/flow";
+import { runnerHealth, type RunnerHealth } from "@/lib/runner";
 import { evaluateCriteria } from "@/lib/standard";
-import { SERVICE_TEAM_LABELS, type Client } from "@/lib/types";
+import { SERVICE_TEAM_LABELS, type Client, type RunnerState } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { useCatalog, useQuery, useUsers } from "@/hooks/firestore";
-import { useFlowQueue } from "@/hooks/scan-queue";
+import { useNow } from "@/hooks/client-flow";
+import { useCatalog, useDoc, useQuery, useUsers } from "@/hooks/firestore";
+import { useFlowQueue, useOpenQueue, useScanConfig } from "@/hooks/scan-queue";
 import type { FlowAlert } from "@/app/api/admin/flow/route";
 import { useAuth } from "@/components/auth-provider";
 import { PageHeader } from "@/components/page-header";
 import { when } from "@/components/scan/scan-status";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 type Extra = { quotes: FlowQuote[]; alerts: FlowAlert[] };
@@ -38,7 +40,7 @@ function FlowBoard() {
   const x = useCatalog("x").criteria;
   const [extra, setExtra] = useState<Extra | null>(null);
   const [extraError, setExtraError] = useState<string | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  const now = useNow(15_000);
   const [onlyWarn, setOnlyWarn] = useState(false);
 
   const load = useCallback(
@@ -52,13 +54,10 @@ function FlowBoard() {
       ),
     [],
   );
-  // Báo giá và cảnh báo của người chạy không có kênh realtime, nên tải lại mỗi phút cùng đồng hồ.
+  // Báo giá và cảnh báo của người chạy không có kênh realtime, nên tải lại mỗi phút.
   useEffect(() => {
     void load();
-    const t = setInterval(() => {
-      setNow(Date.now());
-      void load();
-    }, 60_000);
+    const t = setInterval(load, 60_000);
     return () => clearInterval(t);
   }, [load]);
 
@@ -66,6 +65,7 @@ function FlowBoard() {
     const scans = latestScans(queue.data);
     const owners = new Map(users.map((u) => [u.uid, u]));
     const quotes = new Map((extra?.quotes ?? []).map((q) => [q.clientId, q]));
+    const busy = queue.data.some((r) => r.status === "running");
     return sortFlow(
       clients.data.map((client) => {
         const team = clientTeam(client, owners.get(client.ownerId));
@@ -75,6 +75,7 @@ function FlowBoard() {
           request: scans.get(client.id) ?? null,
           results: evaluateCriteria(team === "x" ? x : agency, client),
           quote: quotes.get(client.id) ?? null,
+          busy,
           now,
         });
       }),
@@ -93,6 +94,8 @@ function FlowBoard() {
         description="Mỗi khách đang ở bước nào, từ lúc sale gửi yêu cầu tới báo giá. Khách cần xem nằm trên cùng."
       />
       {error && <p className="text-sm text-destructive">Chưa tải đủ dữ liệu: {error}</p>}
+
+      <RunnerCard />
 
       <Card data-testid="flow-alerts">
         <CardHeader>
@@ -134,7 +137,7 @@ function FlowBoard() {
         <CardHeader>
           <CardTitle>Khách ({shown.length})</CardTitle>
           <CardDescription>
-            App không biết Claude in Chrome có đang chạy hay không. Bước “Sao chép lệnh” và “Dán kết quả” cho biết lúc bắt đầu và lúc xong.
+            Claude trên PC tự nhận yêu cầu, quét rồi gửi kết quả về app. Sale kiểm đúng thương hiệu xong thì điểm chấm mới được dùng.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -160,6 +163,69 @@ function FlowBoard() {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+const HEALTH: Record<RunnerHealth, { title: string; hint: string; dot: string }> = {
+  never: {
+    title: "Chưa kết nối",
+    hint: "Claude trên PC chưa xem Hàng chờ lần nào. Mở trang Claude trên PC, làm theo phần cài đặt một lần.",
+    dot: "bg-muted-foreground/40",
+  },
+  paused: { title: "Đang tạm dừng", hint: "Admin đang tạm dừng. Cho chạy lại ở trang Claude trên PC.", dot: "bg-muted-foreground/40" },
+  working: { title: "Đang kết nối, đang quét", hint: "Làm xong yêu cầu này, 1 phút sau Claude xem Hàng chờ tiếp.", dot: "bg-emerald-500" },
+  ok: { title: "Đang kết nối", hint: "Claude xem Hàng chờ 5 phút một lần.", dot: "bg-emerald-500" },
+  silent: {
+    title: "Đã ngừng",
+    hint: "Quá 15 phút Claude chưa xem Hàng chờ. Kiểm tra PC công ty còn bật, Claude Desktop và Chrome còn mở.",
+    dot: "bg-destructive",
+  },
+};
+
+/** Claude trên PC công ty còn giao tiếp với app không, dựa vào lần cuối nó xem Hàng chờ. */
+function RunnerCard() {
+  const { data: state, loading, error } = useDoc<RunnerState>("config/runner");
+  const { runnerPaused } = useScanConfig();
+  const { data: open } = useOpenQueue();
+  const now = useNow(15_000);
+  // Yêu cầu người chạy nhận tay không chứng tỏ Claude trên PC đang chạy.
+  const current = open.find((r) => r.status === "running" && pickedByClaude(r));
+  const health = runnerHealth(state, now, !!runnerPaused, !!current);
+  const h = HEALTH[health];
+  const facts: [string, string][] = [
+    ["Lần cuối xem Hàng chờ", when(state?.lastCheckAt) || "Chưa có"],
+    ["Lần cuối xong việc", when(state?.lastDoneAt) || "Chưa có"],
+    ["Đang làm", current ? `${current.clientName}, từ ${when(current.startedAt)}` : "Không có"],
+    ["Yêu cầu đang chờ", String(open.filter((r) => r.status === "waiting").length)],
+  ];
+  return (
+    <Card data-testid="flow-runner" data-health={loading || error ? undefined : health}>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          {!loading && !error && <span className={cn("size-2.5 shrink-0 rounded-full", h.dot)} aria-hidden />}
+          Claude trên PC: {error ? "Không đọc được trạng thái" : loading ? "Đang tải…" : h.title}
+        </CardTitle>
+        {!loading && !error && <CardDescription>{h.hint}</CardDescription>}
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <dl className="grid grid-cols-2 gap-3 text-sm lg:grid-cols-4">
+          {facts.map(([k, v]) => (
+            <div key={k}>
+              <dt className="text-xs text-muted-foreground">{k}</dt>
+              <dd className="font-medium">{loading ? "…" : v}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/runner" className={buttonVariants({ size: "sm", variant: "outline" })}>
+            Mở trang Claude trên PC
+          </Link>
+          <Link href="/queue" className={buttonVariants({ size: "sm", variant: "outline" })}>
+            Mở Hàng chờ
+          </Link>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -215,7 +281,7 @@ function FlowItem({ row }: { row: FlowRow }) {
           </Button>
         )}
       </div>
-      <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+      <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
         {row.steps.map((s) => (
           <Step key={s.key} s={s} />
         ))}

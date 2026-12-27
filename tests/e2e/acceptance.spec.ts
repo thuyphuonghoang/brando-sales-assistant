@@ -434,7 +434,7 @@ test("9. Tạo hồ sơ trùng tên hoặc trùng link Maps thì được cảnh
 });
 
 
-test("10. Admin theo dõi luồng dữ liệu: sao chép lệnh, dán kết quả, chấm theo team của khách, /present có kết quả quét", async ({ page, browser }) => {
+test("10. Admin theo dõi luồng dữ liệu: Claude trên PC nhận việc, gửi kết quả, sale kiểm, chấm theo team của khách, /present có kết quả quét", async ({ page, browser }) => {
   await syncAsAdmin(browser);
   const email = `flowx-${Date.now().toString(36)}@brando.vn`;
   await login(page, email, "Sales Luồng X", "x");
@@ -448,15 +448,24 @@ test("10. Admin theo dõi luồng dữ liệu: sao chép lệnh, dán kết qu�
   await admin.goto(`/clients/${id}/details`);
   await expect(admin.getByTestId("score-team")).toHaveText("Team X");
 
+  // Dọn Hàng chờ của các test trước để Claude nhận đúng khách này.
+  for (const d of (await db.collection("scanQueue").where("status", "in", ["waiting", "running"]).get()).docs)
+    if (d.get("clientId") !== id) await d.ref.update({ status: "cancelled" });
+  await db.collection("config").doc("runner").delete();
   await admin.goto("/flow");
+  const pc = admin.getByTestId("flow-runner");
+  await expect(pc).toHaveAttribute("data-health", "never");
+  await expect(pc).toContainText("Chưa kết nối");
   const row = admin.getByTestId("flow-row").filter({ hasText: name });
   await expect(row.getByTestId("flow-picked")).toHaveAttribute("data-state", "doing");
 
   const rid = (await db.collection("scanQueue").where("clientId", "==", id).get()).docs[0].id;
-  expect((await admin.request.post(`/api/scan-queue/${rid}`, { data: { action: "start" } })).ok()).toBeTruthy();
-  await expect(row.getByTestId("flow-copied")).toHaveAttribute("data-state", "doing");
-  expect((await admin.request.post(`/api/scan-queue/${rid}/prompt`)).ok()).toBeTruthy();
-  await expect(row.getByTestId("flow-copied")).toHaveAttribute("data-state", "done");
+  const job = await (await admin.request.post("/api/runner/check")).json();
+  expect(job).toMatchObject({ state: "job", request: { id: rid } });
+  await expect(pc).toHaveAttribute("data-health", "working");
+  await expect(pc).toContainText(name);
+  await expect(row.getByTestId("flow-picked")).toContainText("Claude trên PC");
+  await expect(row.getByTestId("flow-scanning")).toHaveAttribute("data-state", "doing");
 
   const text = JSON.stringify({
     khach: name,
@@ -465,12 +474,13 @@ test("10. Admin theo dõi luồng dữ liệu: sao chép lệnh, dán kết qu�
     van_de: [{ van_de: "Website mới có 7 bài", giai_phap: "Viết bài đều mỗi tuần" }],
     can_sale_xac_nhan: ["XACNHAN-XYZ"],
   });
-  const saved = await admin.request.post(`/api/scan-queue/${rid}/result`, { data: { text } });
+  const saved = await admin.request.post(`/api/scan-queue/${rid}/result`, { data: { text, auto: true } });
   expect(saved.ok(), await saved.text()).toBeTruthy();
+  await expect(pc).toHaveAttribute("data-health", "ok");
   expect((await admin.request.post("/api/scan-queue/alert", { data: { kind: "limit", note: "GIOIHAN-XYZ" } })).ok()).toBeTruthy();
   await admin.reload();
-  await expect(row.getByTestId("flow-pasted")).toHaveAttribute("data-state", "done");
-  await expect(row.getByTestId("flow-scored")).toHaveAttribute("data-state", "done");
+  await expect(row.getByTestId("flow-result")).toHaveAttribute("data-state", "done");
+  await expect(row.getByTestId("flow-checked")).toHaveAttribute("data-state", "doing");
   await expect(row.getByTestId("flow-warnings")).toContainText("Claude chưa trả");
   await expect(admin.getByTestId("flow-alerts")).toContainText("GIOIHAN-XYZ");
   await row.getByTestId("flow-raw").click();
@@ -480,6 +490,10 @@ test("10. Admin theo dõi luồng dữ liệu: sao chép lệnh, dán kết qu�
   // Còn điểm chờ sale kiểm thì chưa trình bày kết quả; sale xác nhận rồi mới hiện.
   expect(await (await admin.request.get(`/present/${id}`)).text()).not.toContain("Website mới có 7 bài");
   await db.collection("clients").doc(id).update({ "business.scanConfirmed": rid });
+  await expect(row.getByTestId("flow-checked")).toHaveAttribute("data-state", "done");
+  await expect(row.getByTestId("flow-scored")).toHaveAttribute("data-state", "done");
+  await db.collection("config").doc("runner").set({ lastCheckAt: Date.now() - 20 * 60_000 });
+  await expect(pc).toContainText("Đã ngừng");
   const html = await (await admin.request.get(`/present/${id}`)).text();
   expect(html).toContain("Website mới có 7 bài");
   for (const s of ["NHANDINH-XYZ", "XACNHAN-XYZ"]) expect(html).not.toContain(s);
