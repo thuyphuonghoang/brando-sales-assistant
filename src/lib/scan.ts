@@ -8,7 +8,7 @@ import { SERVICE_TEAM_LABELS, type Client, type Criterion, type ScanResult, type
 
 export { SCAN_PLATFORMS, type ScanPlatform };
 
-function links(client: Client): Record<ScanPlatform, string | undefined> {
+export function scanLinks(client: Client): Record<ScanPlatform, string | undefined> {
   const i = client.inputs ?? {};
   const o = client.otaHints;
   const ota = [i.booking || o?.booking?.url, i.agoda || o?.agoda?.url].filter(Boolean).join(" ; ");
@@ -24,7 +24,7 @@ function links(client: Client): Record<ScanPlatform, string | undefined> {
   };
 }
 
-function checklistLine(c: Criterion): string {
+export function checklistLine(c: Criterion): string {
   const how = howToRead(c);
   const levels = [c.weak && `Yếu: ${c.weak}`, c.mid && `Trung bình: ${c.mid}`, c.strong && `Mạnh: ${c.strong}`].filter(Boolean).join(" · ");
   return `- ${c.code} (${c.channel}): ${c.label}.${how ? ` Cách đọc: ${how}.` : ""}${levels ? ` ${levels}.` : ""}${/phân loại/i.test(c.note) ? ` ${c.note}.` : ""}`;
@@ -46,7 +46,7 @@ export const RESULT_TEMPLATE = `{
 
 /** Lệnh người chạy dán vào Claude in Chrome. paused = nền tảng đang tạm ngừng (Claude không mở, ghi không rõ). */
 export function buildScanPrompt(client: Client, criteria: Criterion[], team: ServiceTeam, paused: string[] = []): string {
-  const l = links(client);
+  const l = scanLinks(client);
   const teamLabel = SERVICE_TEAM_LABELS[team];
   // Chỉ quét nền tảng mà tiêu chí của team này cần; link còn lại của khách chỉ để đối chiếu đúng thương hiệu.
   const toRead = scanCriteria(criteria);
@@ -95,23 +95,23 @@ export function buildScanPrompt(client: Client, criteria: Criterion[], team: Ser
 
 // ---------- Kiểm khối kết quả ----------
 const Value = z.union([z.string(), z.number(), z.null()]).optional();
-const ResultSchema = z.object({
-  khach: z.string().optional(),
-  chi_so: z
-    .array(
-      z.object({
-        ma: z.string().trim().min(1),
-        gia_tri: Value,
-        don_vi: z.string().optional().nullable(),
-        khong_ro: z.string().optional().nullable(),
-      }),
-    )
-    .min(1, "chi_so trống"),
+export const RowSchema = z.object({
+  ma: z.string().trim().min(1),
+  gia_tri: Value,
+  don_vi: z.string().optional().nullable(),
+  khong_ro: z.string().optional().nullable(),
+});
+export const ConfirmSchema = z.array(z.union([z.string(), z.record(z.string(), z.unknown())])).optional().default([]);
+export const SummarySchema = z.object({
   nhan_dinh: z.string().trim().min(1, "thiếu nhan_dinh"),
   van_de: z
     .array(z.object({ van_de: z.string().trim().min(1), giai_phap: z.string().trim().min(1) }))
     .max(5, "van_de tối đa 5 mục"),
-  can_sale_xac_nhan: z.array(z.union([z.string(), z.record(z.string(), z.unknown())])).optional().default([]),
+  can_sale_xac_nhan: ConfirmSchema,
+});
+const ResultSchema = SummarySchema.extend({
+  khach: z.string().optional(),
+  chi_so: z.array(RowSchema).min(1, "chi_so trống"),
 });
 
 /** "1,2K" → 1200, "3.4M" → 3400000, "12,5 N" → 12500, "1.234" → 1234, "4,6" → 4.6. Không đọc được → undefined. */
@@ -140,8 +140,8 @@ export type ParsedScan =
   | { ok: true; result: Omit<ScanResult, "team" | "requestId" | "pastedAt" | "pastedBy" | "pastedByName">; warnings: string[] }
   | { ok: false; errors: string[] };
 
-/** Kiểm khối kết quả theo khuôn. Mã không có trong checklist của team → cảnh báo và bỏ qua, không chặn lưu. */
-export function parseScanResult(text: string, criteria: Criterion[], clientName?: string): ParsedScan {
+/** Lấy khối JSON trong chữ Claude nộp và kiểm theo khuôn; lỗi trả bằng tiếng Việt để Claude tự sửa rồi nộp lại. */
+export function readBlock<T extends z.ZodType>(text: string, schema: T): { ok: true; data: z.output<T> } | { ok: false; errors: string[] } {
   const json = extractJson(text);
   if (!json) return { ok: false, errors: ["Không thấy khối JSON. Dán nguyên khối Claude trả về, bắt đầu bằng { và kết thúc bằng }."] };
   let data: unknown;
@@ -150,15 +150,18 @@ export function parseScanResult(text: string, criteria: Criterion[], clientName?
   } catch (e) {
     return { ok: false, errors: [`JSON sai cú pháp: ${(e as Error).message}. Nhờ Claude trả lại đúng một khối JSON.`] };
   }
-  const p = ResultSchema.safeParse(data);
-  if (!p.success) return { ok: false, errors: p.error.issues.map((i) => `${i.path.join(".") || "khối kết quả"}: ${i.message}`) };
+  const p = schema.safeParse(data);
+  return p.success ? { ok: true, data: p.data } : { ok: false, errors: p.error.issues.map((i) => `${i.path.join(".") || "khối kết quả"}: ${i.message}`) };
+}
 
+/** Đổi các dòng chi_so thành số theo mã. Mã ngoài checklist bị bỏ qua, mã chưa trả nằm ở missing. */
+export function readRows(rows: z.output<typeof RowSchema>[], criteria: Criterion[]) {
   const known = new Set(criteria.map((c) => c.code));
   const warnings: string[] = [];
   const values: Record<string, ScanValue> = {};
   const unknown: Record<string, string> = {};
   const extra: string[] = [];
-  for (const row of p.data.chi_so) {
+  for (const row of rows) {
     const code = row.ma.trim().toUpperCase();
     if (!known.has(code)) {
       extra.push(code);
@@ -172,18 +175,28 @@ export function parseScanResult(text: string, criteria: Criterion[], clientName?
       unknown[code] = row.khong_ro?.trim() || "Claude không đọc được";
       continue;
     }
-    const raw = String(v).trim();
     const num = parseCompact(v);
-    values[code] = { raw, ...(num !== undefined ? { num } : {}), ...(row.don_vi?.trim() ? { unit: row.don_vi.trim() } : {}) };
+    values[code] = { raw: String(v).trim(), ...(num !== undefined ? { num } : {}), ...(row.don_vi?.trim() ? { unit: row.don_vi.trim() } : {}) };
   }
   if (extra.length) warnings.push(`Bỏ qua ${extra.length} mã không có trong checklist của team: ${extra.join(", ")}.`);
   const missing = scanCriteria(criteria).filter((c) => !values[c.code] && !unknown[c.code]).map((c) => c.code);
+  return { values, unknown, warnings, missing };
+}
+
+export const readConfirm = (xs: z.output<typeof ConfirmSchema>) => xs.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).filter((x) => x.trim());
+/** Sale không thấy cảnh báo của người chạy, nên lệch tên phải nằm trong danh sách sale tích trước khi dùng số. */
+export const wrongName = (got: string, want: string) => `Claude ghi kết quả này là của "${got}", khác tên hồ sơ "${want}". Kiểm có đúng khách không.`;
+
+/** Kiểm khối kết quả theo khuôn. Mã không có trong checklist của team → cảnh báo và bỏ qua, không chặn lưu. */
+export function parseScanResult(text: string, criteria: Criterion[], clientName?: string): ParsedScan {
+  const p = readBlock(text, ResultSchema);
+  if (!p.ok) return p;
+  const { values, unknown, warnings, missing } = readRows(p.data.chi_so, criteria);
   if (missing.length) warnings.push(`Claude chưa trả ${missing.length} mã: ${missing.join(", ")}. Các mã này vẫn để trống.`);
-  const needsConfirm = p.data.can_sale_xac_nhan.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).filter((x) => x.trim());
+  const needsConfirm = readConfirm(p.data.can_sale_xac_nhan);
   if (p.data.khach && clientName && !sameName(p.data.khach, clientName)) {
     warnings.push(`Tên khách trong khối kết quả ("${p.data.khach}") khác tên hồ sơ ("${clientName}"). Kiểm lại có dán nhầm khách không.`);
-    // Sale không thấy cảnh báo của người chạy, nên đưa vào danh sách sale phải tích trước khi dùng số.
-    needsConfirm.unshift(`Claude ghi kết quả này là của "${p.data.khach}", khác tên hồ sơ "${clientName}". Kiểm có đúng khách không.`);
+    needsConfirm.unshift(wrongName(p.data.khach, clientName));
   }
   if (p.data.van_de.length !== 3) warnings.push(`Khối kết quả có ${p.data.van_de.length} vấn đề, mẫu lệnh yêu cầu 3.`);
 
@@ -212,7 +225,7 @@ export function scanPending(client: Pick<Client, "scan" | "business">): boolean 
 function fold(s: string) {
   return s.normalize("NFD").replace(/\p{Diacritic}/gu, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
-function sameName(a: string, b: string) {
+export function sameName(a: string, b: string) {
   const x = fold(a);
   const y = fold(b);
   return x === y || x.includes(y) || y.includes(x);

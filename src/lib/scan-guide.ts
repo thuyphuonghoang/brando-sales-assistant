@@ -4,7 +4,8 @@
 import type { Criterion, ServiceTeam } from "./types";
 
 /** Các nền tảng Claude quét. key dùng cho công tắc tạm ngừng; skill là tên skill trên tài khoản Claude của người chạy.
- * Không gắn các skill check-google*, check-tripadvisor*: chúng dặn Claude lập phiếu cho sale tự đọc, khác khuôn JSON của lệnh quét. */
+ * Lệnh một lượt (người chạy làm tay) không gắn skill check-google*: chúng trả phiếu cho sale, khác khuôn JSON. Khi quét theo
+ * từng agent thì có gắn, giới hạn ở các bước đọc: xem AGENT_SKILL trong scan-agents.ts. */
 export const SCAN_PLATFORMS = [
   { key: "maps", label: "Google Maps" },
   { key: "website", label: "Website và PageSpeed" },

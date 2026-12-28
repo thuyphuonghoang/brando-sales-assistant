@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
 type Job = Extract<RunnerCheck, { state: "job" }>;
-type View = { kind: "none" } | { kind: "rest"; title: string; nextCheckAt: number } | { kind: "job"; job: Job } | { kind: "sent"; title: string };
+type View = { kind: "none" } | { kind: "rest"; title: string; nextCheckAt: number } | { kind: "job"; job: Job } | { kind: "sent"; title: string; note?: string };
 
 const REST: Record<"idle" | "paused" | "busy", string> = {
   idle: "KHÔNG CÓ VIỆC",
@@ -41,13 +41,18 @@ export default function RunnerPage() {
   if (!user) return null;
   if (!canRun(user)) return <p className="text-sm text-destructive">Chỉ tài khoản người chạy hoặc admin dùng được trang này.</p>;
 
+  const show = (r: RunnerCheck) => {
+    setText("");
+    setReason("");
+    if (r.state === "job") setView({ kind: "job", job: r });
+    else if (r.state === "done") setView({ kind: "sent", title: "ĐÃ NHẬN KẾT QUẢ", note: r.error });
+    else setView({ kind: "rest", title: REST[r.state], nextCheckAt: r.nextCheckAt });
+  };
   const check = async () => {
     setBusy(true);
     setErrors([]);
     try {
-      const r = await api<RunnerCheck>("/api/runner/check", "POST");
-      if (r.state === "job") setView({ kind: "job", job: r });
-      else setView({ kind: "rest", title: REST[r.state], nextCheckAt: r.nextCheckAt });
+      show(await api<RunnerCheck>("/api/runner/check", "POST"));
     } catch (e) {
       setErrors([(e as Error).message]);
     } finally {
@@ -55,18 +60,14 @@ export default function RunnerPage() {
     }
   };
 
-  const finish = (title: string) => {
-    setView({ kind: "sent", title });
-    setText("");
-    setReason("");
-  };
-  const post = async (url: string, body: unknown, done: string) => {
+  const post = async (url: string, body: unknown) => {
     setBusy(true);
     setErrors([]);
     try {
       const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      const data = (await res.json().catch(() => ({}))) as { error?: string; errors?: string[] };
-      if (res.ok) finish(done);
+      const data = (await res.json().catch(() => ({}))) as RunnerCheck & { error?: string; errors?: string[] };
+      // Nộp xong một agent thì server trả luôn lệnh của agent kế tiếp; câu hỏi thêm thì xong luôn.
+      if (res.ok) show(data.state ? data : { state: "done", clientName: "" });
       else setErrors(data.errors ?? [data.error ?? `Lỗi ${res.status}`]);
     } catch {
       setErrors(["Mất kết nối, bấm lại sau ít giây"]);
@@ -75,13 +76,17 @@ export default function RunnerPage() {
     }
   };
   const submit = (job: Job) =>
-    job.request.kind === "scan"
-      ? post(`/api/scan-queue/${job.request.id}/result`, { text, auto: true }, "ĐÃ NHẬN KẾT QUẢ")
-      : post(`/api/scan-queue/${job.request.id}`, { action: "answer", answer: text.trim(), auto: true }, "ĐÃ NHẬN KẾT QUẢ");
+    job.agent
+      ? post(`/api/scan-queue/${job.request.id}/agent`, { agent: job.agent.key, text })
+      : post(`/api/scan-queue/${job.request.id}`, { action: "answer", answer: text.trim(), auto: true });
+  const fail = (job: Job) =>
+    job.agent
+      ? post(`/api/scan-queue/${job.request.id}/agent`, { agent: job.agent.key, fail: reason.trim() })
+      : post(`/api/scan-queue/${job.request.id}`, { action: "fail", note: reason.trim(), auto: true });
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
-      <PageHeader title="Claude trên PC" description="Trang này để mở sẵn trên PC công ty. Claude xem Hàng chờ 5 phút một lần, làm xong một yêu cầu thì 1 phút sau xem tiếp." />
+      <PageHeader title="Claude trên PC" description="Trang này để mở sẵn trên PC công ty. Claude xem Hàng chờ 5 phút một lần, làm xong một yêu cầu thì 1 phút sau xem tiếp. Mỗi khách được quét bằng nhiều sub agent, mỗi nền tảng một agent." />
       <RunnerStatus />
 
       <Panel
@@ -90,7 +95,7 @@ export default function RunnerPage() {
             {view.kind === "none" && "Chưa xem Hàng chờ"}
             {view.kind === "rest" && view.title}
             {view.kind === "sent" && view.title}
-            {view.kind === "job" && `CÓ VIỆC: ${view.job.request.clientName}`}
+            {view.kind === "job" && `CÓ VIỆC: ${view.job.request.clientName}${view.job.agent ? `. Agent ${view.job.agent.index}/${view.job.agent.total}: ${view.job.agent.label}` : ""}`}
           </span>
         }
         hint={
@@ -101,9 +106,9 @@ export default function RunnerPage() {
                 ? `Lượt xem tiếp theo lúc ${clock(view.nextCheckAt)}.`
                 : "Đã tới giờ xem tiếp."
               : view.kind === "sent"
-                ? "Chờ 1 phút rồi bấm Xem Hàng chờ."
-                : view.job.request.kind === "scan"
-                  ? "Làm theo Lệnh, rồi dán khối JSON vào ô Kết quả."
+                ? `${view.note ? `${view.note} ` : ""}Chờ 1 phút rồi bấm Xem Hàng chờ.`
+                : view.job.agent
+                  ? "Giao Lệnh cho một sub agent mới, rồi dán khối JSON nó trả về vào ô Kết quả."
                   : "Trả lời câu hỏi trong Lệnh, rồi ghi câu trả lời vào ô Kết quả."
         }
         action={
@@ -142,7 +147,7 @@ export default function RunnerPage() {
             <div className="space-y-1.5 border-t pt-4">
               <Label htmlFor="runner-reason">Lý do không quét được</Label>
               <Textarea id="runner-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Vd: Facebook đòi xác minh, đã dừng" />
-              <Button variant="outline" disabled={busy || reason.trim().length < 3} onClick={() => post(`/api/scan-queue/${view.job.request.id}`, { action: "fail", note: reason.trim(), auto: true }, "ĐÃ GHI LÝ DO")}>
+              <Button variant="outline" disabled={busy || reason.trim().length < 3} onClick={() => fail(view.job)}>
                 Không quét được
               </Button>
             </div>
@@ -184,6 +189,7 @@ function Setup({ admin }: { admin: boolean }) {
         <ol className="list-decimal space-y-1.5 pl-5">
           <li>Mở Claude Desktop và Chrome trên PC công ty. Chrome đã cài Claude in Chrome, đã đăng nhập app này bằng tài khoản người chạy.</li>
           <li>Khách Team X: gắn kết nối Ahrefs, Semrush (loại chính thức) vào tài khoản Claude này. Chưa gắn thì DR, AS, traffic, backlink để trống cho sale nhập.</li>
+          <li>Kiểm tài khoản Claude này đã bật các skill doc-facebook, doc-instagram, doc-tiktok, check-google-thuong-hieu, check-google-maps-thuong-hieu.</li>
           <li>Trong Claude Desktop, bật cài đặt giữ máy luôn thức (Keep computer awake).</li>
           <li>Sao chép lệnh dưới đây, dán vào Claude Desktop để tạo lịch 5 phút.</li>
           <li>Bấm chạy thử một lượt, chọn cho phép luôn ở các câu hỏi quyền. Dòng trạng thái phía trên chuyển xanh là được.</li>

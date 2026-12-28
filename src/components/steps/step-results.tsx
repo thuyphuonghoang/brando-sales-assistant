@@ -4,11 +4,13 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { channelLabel } from "@/lib/links";
 import { scanPending } from "@/lib/scan";
+import { fillInputs, foundLabel } from "@/lib/scan-agents";
 import { isOpen, positionOf } from "@/lib/scan-queue";
 import type { Client, CriterionLevel, CriterionResult } from "@/lib/types";
 import type { ClientFlow } from "@/hooks/client-flow";
 import { useFieldActions } from "@/hooks/collab";
 import { useClientQueue, useOpenQueue } from "@/hooks/scan-queue";
+import { AgentProgress } from "@/components/scan/agent-progress";
 import { BrandCheckCard } from "@/components/client/brand-check-card";
 import { checkLink, CriterionInput } from "@/components/client/standard-score";
 import { Button } from "@/components/ui/button";
@@ -154,6 +156,7 @@ function ScanStatus({ client }: { client: Client }) {
           </Button>
         )}
       </div>
+      {last?.agents && <AgentProgress agents={last.agents} />}
       <details>
         <summary className="cursor-pointer text-muted-foreground">Nhờ Claude xem thêm một điều về khách{questions.length ? ` (${questions.length})` : ""}</summary>
         <div className="mt-2 space-y-2">
@@ -179,6 +182,17 @@ function ConfirmBrand({ client, onWrong }: { client: Client; onWrong: () => void
   const scan = client.scan!;
   const items = [...new Set(scan.needsConfirm)];
   const [ticked, setTicked] = useState<string[]>([]);
+  const found = scan.channels ?? [];
+  const confirm = async () => {
+    try {
+      // Kênh Claude tìm được và chắc đúng thì điền vào ô link còn trống, để lần quét sau và nút "Mở kênh" dùng.
+      const inputs = fillInputs(client.inputs, found, true);
+      if (Object.keys(inputs).length > Object.values(client.inputs).filter(Boolean).length) await api(`/api/clients/${client.id}/inputs`, "PUT", inputs);
+      await save("business.scanConfirmed", scan.requestId, "Xác nhận đúng thương hiệu");
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
   return (
     <Panel title="Chờ kiểm: có đúng thương hiệu này không?" hint={`Mở nhanh các kênh của ${client.name} và đối chiếu trước khi dùng số.`} className="ring-2 ring-primary" data-testid="confirm-brand">
       {client.place?.address && (
@@ -195,6 +209,24 @@ function ConfirmBrand({ client, onWrong }: { client: Client; onWrong: () => void
             </a>
           ))}
       </div>
+      {found.length > 0 && (
+        <div className="space-y-1.5" data-testid="found-channels">
+          <p className="text-sm font-medium">Claude tìm được {found.length} kênh</p>
+          <ul className="space-y-1 text-sm">
+            {found.map((f) => (
+              <li key={f.url}>
+                <a href={f.url} target="_blank" rel="noreferrer" className="font-medium text-primary underline-offset-2 hover:underline">
+                  {foundLabel(f.channel)} ↗
+                </a>
+                <span className="text-muted-foreground">
+                  {f.sure ? "" : " · chưa chắc đúng khách"}
+                  {f.evidence ? ` · ${f.evidence}` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {items.length > 0 && (
         <ul className="space-y-2">
           {items.map((x, i) => (
@@ -209,7 +241,7 @@ function ConfirmBrand({ client, onWrong }: { client: Client; onWrong: () => void
         <Button
           disabled={ticked.length < items.length}
           data-testid="confirm-brand-ok"
-          onClick={() => save("business.scanConfirmed", scan.requestId, "Xác nhận đúng thương hiệu").catch((e: Error) => toast.error(e.message))}
+          onClick={confirm}
         >
           Đúng thương hiệu, dùng kết quả này
         </Button>

@@ -330,6 +330,36 @@ export interface ScanRequest {
   /** Lúc người chạy bấm "Sao chép lệnh cho Claude" gần nhất, và các nền tảng lệnh đó dặn không mở. */
   promptCopiedAt?: number | null;
   promptPaused?: string[] | null;
+  /** Các agent của lượt quét này, theo thứ tự chạy: tìm kênh → từng nền tảng → tổng hợp. Không có khi người chạy làm tay. */
+  agents?: ScanAgent[] | null;
+  /** Lúc giao việc hoặc nhận kết quả của một agent gần nhất: quét theo từng agent thì tính "kẹt" từ mốc này. */
+  progressAt?: number | null;
+}
+
+/** discover = agent tìm kênh; summary = agent tổng hợp; còn lại là khoá nền tảng trong SCAN_PLATFORMS. */
+export type ScanAgentState = "waiting" | "running" | "done" | "failed" | "skipped";
+/** Trạng thái một agent. Cả đội đọc được nên chỉ có tiến độ và lý do, số đọc được nằm ở clients/{id}/scanRuns (chỉ server). */
+export interface ScanAgent {
+  key: string;
+  state: ScanAgentState;
+  startedAt?: number | null;
+  finishedAt?: number | null;
+  /** Số lần đã giao; quá giới hạn thì bỏ qua để các agent sau còn chạy. */
+  tries?: number;
+  note?: string | null;
+  /** Ví dụ "3 kênh", "4 chỉ số, 1 không rõ". */
+  info?: string | null;
+}
+
+/** Một kênh agent đầu tiên tìm được của thương hiệu. */
+export interface FoundChannel {
+  /** Khoá kênh: website, maps, facebook, instagram, tiktok, youtube, threads, zalo, linkedin, x, booking, agoda, tripadvisor, other. */
+  channel: string;
+  url: string;
+  /** Dấu hiệu khớp với khách (địa chỉ, điện thoại, link trên website…). */
+  evidence?: string;
+  /** false = chưa chắc đúng thương hiệu, sale phải xem. */
+  sure: boolean;
 }
 
 /** config/scan: công tắc của Hàng chờ quét, chỉ admin đổi (qua server). */
@@ -371,6 +401,8 @@ export interface ScanResult {
   problems: { problem: string; solution: string }[];
   /** Điểm Claude ghi cần sale xác nhận (vd. chưa chắc đúng trang). */
   needsConfirm: string[];
+  /** Các kênh agent tìm kênh thấy của thương hiệu. */
+  channels?: FoundChannel[];
   team: ServiceTeam;
   requestId: string;
   pastedAt: number;

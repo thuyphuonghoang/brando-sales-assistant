@@ -15,6 +15,11 @@ export function queueOrder<T extends Pick<ScanRequest, "status" | "createdAt">>(
     .sort((a, b) => (a.status === b.status ? a.createdAt - b.createdAt : a.status === "running" ? -1 : 1));
 }
 
+/** Mốc có tiến triển gần nhất của yêu cầu đang quét: agent vừa giao hoặc vừa nộp, không có thì lúc nhận. */
+export function lastProgress(r: Pick<ScanRequest, "startedAt" | "progressAt">): number | null {
+  return r.progressAt ?? r.startedAt ?? null;
+}
+
 /** Số thứ tự trong hàng chờ, tính từ 1 (đang quét = 1). null khi yêu cầu không còn trong hàng. */
 export function positionOf<T extends Pick<ScanRequest, "id" | "status" | "createdAt">>(rs: T[], id: string): number | null {
   const i = queueOrder(rs).findIndex((r) => r.id === id);

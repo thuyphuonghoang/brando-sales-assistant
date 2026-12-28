@@ -1,5 +1,7 @@
 // Trang Luồng dữ liệu (admin): từng khách đang ở bước nào, từ lúc sale gửi yêu cầu tới báo giá. Thuần logic.
 import { SCAN_PLATFORMS, scanPending } from "./scan";
+import { agentLabel } from "./scan-agents";
+import { lastProgress } from "./scan-queue";
 import { QUOTE_STATUS_LABELS, SERVICE_TEAM_LABELS, type Client, type CriterionResult, type QuoteStatus, type ScanRequest, type ServiceTeam } from "./types";
 
 const MIN = 60_000;
@@ -103,9 +105,11 @@ export function buildFlowRow(input: {
   };
 
   const runMs = running ? now - (r.startedAt ?? now) : 0;
-  const stuck = runMs > FLOW_LIMITS.scanMs;
+  const idleMs = running ? now - (lastProgress(r) ?? now) : 0;
+  const stuck = idleMs > FLOW_LIMITS.scanMs;
+  const agentAt = running ? (r.agents ?? []).findIndex((a) => a.state === "running") : -1;
   const noPrompt = running && !r.promptCopiedAt && runMs > FLOW_LIMITS.copyMs;
-  if (stuck) warnings.push(`Đã nhận ${duration(runMs)} mà chưa có kết quả. Vào Hàng chờ, bấm "Đưa lại vào hàng" để Claude nhận lại.`);
+  if (stuck) warnings.push(`${r!.agents?.length ? `Đã ${duration(idleMs)} không agent nào nộp thêm kết quả` : `Đã nhận ${duration(idleMs)} mà chưa có kết quả`}. Vào Hàng chờ, bấm "Đưa lại vào hàng" để Claude nhận lại.`);
   else if (noPrompt) warnings.push(`${r.runnerName ?? "Người chạy"} nhận tay ${duration(runMs)} trước nhưng chưa lấy lệnh cho Claude.`);
   if (failed) warnings.push(`Không quét được: ${r.note || "không ghi lý do"}`);
   const paused = r?.promptPaused ?? [];
@@ -116,7 +120,7 @@ export function buildFlowRow(input: {
     at: failed ? r.finishedAt : null,
     detail: failed
       ? "Không quét được"
-      : [running ? `Đã ${duration(runMs)}` : "", paused.length ? `Bỏ qua: ${paused.map(platformLabel).join(", ")}` : ""].filter(Boolean).join(". ") || undefined,
+      : [running ? `Đã ${duration(runMs)}` : "", agentAt >= 0 ? `Agent ${agentLabel(r!.agents![agentAt].key)} (${agentAt + 1}/${r!.agents!.length})` : "", paused.length ? `Bỏ qua: ${paused.map(platformLabel).join(", ")}` : ""].filter(Boolean).join(". ") || undefined,
   };
 
   if (r?.status === "done" && r.note) warnings.push(r.note);
