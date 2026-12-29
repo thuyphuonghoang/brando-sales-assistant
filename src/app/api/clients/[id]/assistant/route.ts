@@ -1,6 +1,6 @@
 import { ApiError } from "@google/genai";
 import { z } from "zod";
-import { buildKnowledge, mockAnswer, redact, systemPrompt, type AssistantContext, type StepNo } from "@/lib/assistant";
+import { buildKnowledge, mockAnswer, plainText, redact, systemPrompt, type AssistantContext, type StepNo } from "@/lib/assistant";
 import { clientFlow } from "@/lib/client-flow";
 import { geminiErrorMessage } from "@/lib/gemini-models";
 import { formatHits, searchHandbook } from "@/lib/handbook";
@@ -59,7 +59,7 @@ export const POST = handle(async (req: Request, ctx: RouteContext<"/api/clients/
       ],
       config: { systemInstruction: systemPrompt(context, buildKnowledge(catalog), formatHits(hits)), temperature: 0.2, httpOptions: { timeout: 45_000 } },
     });
-    const answer = res.text?.trim();
+    const answer = plainText(res.text ?? "");
     if (!answer) throw new HttpError(502, "Trợ lý chưa trả lời được, thử hỏi lại ngắn hơn.");
     return { answer };
   } catch (e) {

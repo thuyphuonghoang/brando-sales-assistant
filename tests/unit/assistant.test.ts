@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { systemPrompt, type AssistantContext } from "@/lib/assistant";
+import { plainText, systemPrompt, type AssistantContext } from "@/lib/assistant";
 
 const ctx: AssistantContext = {
   step: 5,
@@ -31,4 +31,8 @@ describe("hướng dẫn cho trợ lý", () => {
     expect(p).toContain("Gói app đang gợi ý: chưa có.");
     expect(p).toContain("chọn mục tiêu ở Bước 3");
   });
+});
+
+it("bỏ ký hiệu Markdown trong câu trả lời", () => {
+  expect(plainText("## Gói\n* **A5-T (Tiết kiệm):** Chăm Map × 2\n")).toBe("Gói\n- A5-T (Tiết kiệm): Chăm Map × 2");
 });
