@@ -53,7 +53,7 @@ export function AssistantPanel({ clientId, step }: { clientId: string; step: Ste
         <div>
           <h2 className="font-semibold">Trợ lý</h2>
           <p className="text-xs text-muted-foreground">
-            Bước {step}: {STEPS[step - 1].label}. Trả lời theo Bộ chuẩn.
+            Bước {step}: {STEPS[step - 1].label}. Trả lời theo Bộ chuẩn và cẩm nang bán hàng.
           </p>
         </div>
         <Button size="icon-sm" variant="ghost" aria-label="Đóng trợ lý" onClick={() => setOpen(false)}>
