@@ -1,5 +1,6 @@
 // Quét theo từng agent: agent đầu tiên tìm mọi kênh của thương hiệu, sau đó mỗi nền tảng một sub agent đọc đúng tiêu chí
-// của mình theo skill riêng, cuối cùng agent tổng hợp viết nhận định. App giao từng agent một ở trang /runner, nên một
+// của mình theo skill riêng, cuối cùng agent tổng hợp viết nhận định. Nhóm không cần tài khoản chạy cùng lúc; Facebook,
+// Instagram, TikTok lần lượt từng cái (anh Hoàng chốt 29/12). App giao việc ở trang /runner, một
 // nền tảng hỏng không làm mất số của nền tảng khác. Thuần logic, phần ghi dữ liệu ở src/server/scan-agents.ts.
 import { z } from "zod";
 import { NOT_WEBSITE, detectChannel, onHost } from "./links";
@@ -41,6 +42,23 @@ export const criteriaFor = (key: string, criteria: Criterion[]) => scanCriteria(
 export function planAgents(criteria: Criterion[]): ScanAgent[] {
   const keys: AgentKey[] = ["discover", ...SCAN_PLATFORMS.map((p) => p.key).filter((k) => criteriaFor(k, criteria).length > 0), "summary"];
   return keys.map((key) => ({ key, state: "waiting" }));
+}
+
+/** Nền tảng dùng tài khoản đã đăng nhập: skill doc-* quy định làm lần lượt, không mở song song. */
+const ACCOUNT_LANE = new Set<string>(["facebook", "instagram", "tiktok"]);
+
+/**
+ * Agent kế tiếp được phép bắt đầu ngay lúc này, hoặc null. Gọi lặp lại tới khi null để giao hết các agent chạy cùng lúc.
+ * Tìm kênh chạy một mình trước, tổng hợp chạy sau cùng. oneByOne = admin chọn quay về chạy từng agent một.
+ */
+export function nextReady(agents: ScanAgent[], oneByOne = false): string | null {
+  const open = agents.filter((a) => a.state === "waiting" || a.state === "running");
+  const running = open.filter((a) => a.state === "running");
+  const platforms = open.filter((a) => a.key !== "discover" && a.key !== "summary");
+  const stage = open.some((a) => a.key === "discover") ? open.filter((a) => a.key === "discover") : platforms.length ? platforms : open;
+  if (oneByOne && running.length) return null;
+  const accountBusy = running.some((a) => ACCOUNT_LANE.has(a.key));
+  return stage.find((a) => a.state === "waiting" && !(accountBusy && ACCOUNT_LANE.has(a.key)))?.key ?? null;
 }
 
 // ---------- Kênh tìm được ----------
@@ -178,7 +196,8 @@ export function platformPrompt(key: ScanPlatform, client: Client, criteria: Crit
     ...numbered([
       ...SAFE,
       `Chỉ mở kênh của khách trên nền tảng này và trang nêu trong cách đọc. ${NO_OPEN}${off.length ? ` Đang tạm ngừng, không mở: ${off.join(", ")}.` : ""}`,
-      "Làm lần lượt trong một thẻ trình duyệt, đọc đủ checklist thì dừng.",
+      "Có thể có agent khác đang chạy cùng lúc trên cùng trình duyệt: mở một thẻ mới cho riêng bạn, chỉ làm trong thẻ đó, không chuyển, tải lại hay đóng thẻ khác. Đọc đủ checklist thì đóng thẻ của mình và dừng.",
+      ...(ACCOUNT_LANE.has(key) ? [] : ["Không mở Facebook, Instagram, TikTok: các nền tảng đó đã có agent riêng."]),
       "Gặp kiểm tra người thật, bị đăng xuất, cảnh báo hoặc giới hạn của nền tảng thì dừng ngay, không thử lại, không tìm cách vượt qua. Ghi nguyên văn thông báo vào bi_chan và trả các số đã đọc được.",
       "Số rút gọn như 1,2K ghi nguyên văn. Không chắc thì gia_tri là null và ghi lý do ở khong_ro, không đoán. Ngưỡng bằng chữ thì gia_tri ghi Yếu, Trung bình hoặc Mạnh; tiêu chí phân loại thì ghi đúng một nhóm trong checklist.",
       ...skillLine(key),

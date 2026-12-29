@@ -89,7 +89,7 @@ describe("luồng dữ liệu", () => {
     const agents = [{ key: "discover", state: "done" as const }, { key: "facebook", state: "running" as const }];
     const long = row(client(), req({ status: "running", startedAt: T0, promptCopiedAt: T0, progressAt: T0 + 3 * H, agents }), T0 + 3.5 * H);
     expect(long.warnings).toEqual([]);
-    expect(long.steps.find((s) => s.key === "scanning")!.detail).toContain("(2/2)");
+    expect(long.steps.find((s) => s.key === "scanning")!.detail).toContain("(xong 1/2)");
     expect(row(client(), req({ status: "failed", note: "CAPTCHA" }), T0).warnings).toEqual(["Không quét được: CAPTCHA"]);
     const ok = { scan: scan(), business: { scanConfirmed: "r1" } };
     expect(row(client(ok), req({ status: "done", note: "Claude chưa trả 1 mã: A." }), T0).warnings).toEqual(["Claude chưa trả 1 mã: A."]);

@@ -1,7 +1,7 @@
 import "server-only";
 import { RUNNER } from "@/lib/runner";
 import {
-  agentLabel, criteriaFor, discoverPrompt, emptyPart, MAX_TRIES, mergeParts, parseAgentResult, pausesWhenBlocked, planAgents, platformPrompt, skipReason, summaryPrompt,
+  agentLabel, criteriaFor, discoverPrompt, emptyPart, MAX_TRIES, mergeParts, nextReady, parseAgentResult, pausesWhenBlocked, planAgents, platformPrompt, skipReason, summaryPrompt,
   type AgentKey, type ScanPart, type ScanParts,
 } from "@/lib/scan-agents";
 import type { ScanPlatform } from "@/lib/scan";
@@ -16,9 +16,10 @@ import { loadRunningScan, loadScanConfig, raiseAlert, saveRunnerState, saveScan 
 export type AgentJob = {
   state: "job";
   request: Pick<ScanRequest, "id" | "kind" | "clientName">;
-  /** Agent đang được giao, thứ mấy trên tổng số. */
-  agent: { key: string; label: string; index: number; total: number };
-  prompt: string;
+  /** Các agent đang được giao; có nhiều agent thì chạy cùng lúc. */
+  agents: { key: string; label: string; prompt: string }[];
+  finished: number;
+  total: number;
 };
 /** Mọi agent đã xong. error = không agent nào đọc được số nên yêu cầu bị đóng là không quét được. */
 export type AgentDone = { state: "done"; clientName: string; error?: string };
@@ -32,8 +33,11 @@ async function criteriaOf(request: ScanRequest): Promise<Criterion[]> {
   return criteria;
 }
 
-/** Giao agent kế tiếp của một yêu cầu đang quét; hết agent thì gộp kết quả và đóng yêu cầu. */
-export async function nextAgent(user: AppUser, rid: string): Promise<AgentJob | AgentDone> {
+/**
+ * Giao mọi agent được phép chạy lúc này và trả lại lệnh của cả các agent đang chạy; hết agent thì gộp kết quả và đóng yêu cầu.
+ * resume = mở lại từ Hàng chờ: agent đang chạy coi như bị bỏ dở và được giao lại, tính thêm một lần.
+ */
+export async function handOut(user: AppUser, rid: string, resume: boolean): Promise<AgentJob | AgentDone> {
   const { request, client } = await loadRunningScan(user, rid);
   const [criteria, config] = await Promise.all([criteriaOf(request), loadScanConfig()]);
   const paused = config.pausedPlatforms;
@@ -41,7 +45,7 @@ export async function nextAgent(user: AppUser, rid: string): Promise<AgentJob | 
   const ref = db.collection("scanQueue").doc(rid);
   const now = Date.now();
 
-  const { agents, parts, at } = await db.runTransaction(async (tx) => {
+  const { agents, parts } = await db.runTransaction(async (tx) => {
     const [snap, run] = [await tx.get(ref), await tx.get(runRef(request))];
     const r = snap.data() as ScanRequest;
     if (r.status !== "running") throw new HttpError(409, "Yêu cầu đã đổi trạng thái, xem lại Hàng chờ");
@@ -52,34 +56,28 @@ export async function nextAgent(user: AppUser, rid: string): Promise<AgentJob | 
       const part = emptyPart(a.key, criteria, note);
       parts[a.key] = state === "failed" ? { ...part, warnings: [`Agent ${agentLabel(a.key)}: ${note}.`] } : part;
     };
-    let at = -1;
-    for (const [i, a] of agents.entries()) {
-      if (a.state !== "waiting" && a.state !== "running") continue;
-      if (a.state === "running" && (a.tries ?? 0) >= MAX_TRIES) {
-        close(a, "failed", `Đã giao ${MAX_TRIES} lần mà không có kết quả`);
-        continue;
-      }
+    for (const a of resume ? agents.filter((x) => x.state === "running") : []) {
+      if ((a.tries ?? 0) >= MAX_TRIES) close(a, "failed", `Đã giao ${MAX_TRIES} lần mà không có kết quả`);
+      else a.tries = (a.tries ?? 0) + 1;
+    }
+    for (let key = nextReady(agents, config.oneByOne); key; key = nextReady(agents, config.oneByOne)) {
+      const a = agents.find((x) => x.key === key)!;
       const skip =
-        a.key === "summary"
+        key === "summary"
           ? Object.keys(mergeParts(parts).values).length ? null : "Chưa có số nào để nhận định"
-          : a.key === "discover" ? null : skipReason(a.key, client, parts.discover?.channels ?? null, paused);
-      if (skip) {
-        close(a, "skipped", skip);
-        continue;
-      }
-      Object.assign(a, { state: "running", startedAt: a.startedAt ?? now, tries: (a.tries ?? 0) + 1 });
-      at = i;
-      break;
+          : key === "discover" ? null : skipReason(key, client, parts.discover?.channels ?? null, paused);
+      if (skip) close(a, "skipped", skip);
+      else Object.assign(a, { state: "running", startedAt: now, tries: 1 });
     }
     tx.update(ref, { agents, progressAt: now });
     tx.set(runRef(request), { parts });
-    return { agents, parts, at };
+    return { agents, parts };
   });
 
-  if (at < 0) return finish(user, request, client, agents, parts);
-  const key = agents[at].key as AgentKey;
+  const running = agents.filter((a) => a.state === "running");
+  if (!running.length) return finish(user, request, client, agents, parts);
   const found = parts.discover?.channels ?? null;
-  const prompt =
+  const promptOf = (key: AgentKey) =>
     key === "discover"
       ? discoverPrompt(client, request.serviceTeam, paused)
       : key === "summary"
@@ -89,8 +87,9 @@ export async function nextAgent(user: AppUser, rid: string): Promise<AgentJob | 
   return {
     state: "job",
     request: { id: rid, kind: request.kind, clientName: request.clientName },
-    agent: { key, label: agentLabel(key), index: at + 1, total: agents.length },
-    prompt,
+    agents: running.map((a) => ({ key: a.key, label: agentLabel(a.key), prompt: promptOf(a.key as AgentKey) })),
+    finished: agents.filter((a) => a.state !== "running" && a.state !== "waiting").length,
+    total: agents.length,
   };
 }
 
@@ -116,7 +115,7 @@ async function finish(user: AppUser, request: ScanRequest, client: Client, agent
   return { state: "done", clientName: client.name };
 }
 
-/** Nhận kết quả (hoặc lý do không làm được) của agent đang chạy, rồi giao agent kế tiếp. Sai khuôn thì trả lỗi để Claude sửa. */
+/** Nhận kết quả (hoặc lý do không làm được) của agent đang chạy, rồi giao các agent được phép chạy tiếp. Sai khuôn thì trả lỗi để Claude sửa. */
 export async function submitAgent(
   user: AppUser,
   rid: string,
@@ -156,5 +155,5 @@ export async function submitAgent(
   });
   // Như skill quy định: nền tảng chặn thì ngừng cho mọi khách sau tới khi admin bật lại.
   if (blocked && pausesWhenBlocked(key)) await raiseAlert(user, { kind: "risk", platform: key, note: blocked });
-  return nextAgent(user, rid);
+  return handOut(user, rid, false);
 }

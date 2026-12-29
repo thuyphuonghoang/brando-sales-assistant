@@ -8,8 +8,8 @@ const Body = z.union([
   z.object({ agent: z.string().min(1).max(30), fail: z.string().trim().min(3).max(1000) }),
 ]);
 
-// Claude trên PC nộp kết quả của một sub agent ở trang /runner. App kiểm khuôn, lưu phần đó rồi trả luôn lệnh của agent
-// kế tiếp; agent cuối xong thì gộp thành kết quả quét của khách.
+// Claude trên PC nộp kết quả của một sub agent ở trang /runner. App kiểm khuôn, lưu phần đó rồi trả luôn lệnh của các agent
+// đang và sắp chạy; agent cuối xong thì gộp thành kết quả quét của khách.
 export const POST = handle(async (req: Request, ctx: RouteContext<"/api/scan-queue/[rid]/agent">) => {
   const user = await requireUser();
   const { rid } = await ctx.params;

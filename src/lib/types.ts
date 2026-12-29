@@ -372,6 +372,8 @@ export interface ScanConfig {
   geminiAssessment?: boolean;
   /** true = Claude trên PC không nhận việc mới (admin tạm dừng ở trang Hàng chờ). */
   runnerPaused?: boolean;
+  /** true = giao từng sub agent một, dùng khi các agent chạy cùng lúc tranh nhau Chrome trên PC. */
+  oneByOne?: boolean;
   updatedAt?: number;
   updatedBy?: string;
 }

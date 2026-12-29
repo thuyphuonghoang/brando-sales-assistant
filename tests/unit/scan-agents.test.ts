@@ -1,10 +1,10 @@
 // Quét theo từng agent: tìm kênh → mỗi nền tảng một agent → tổng hợp.
 import { describe, expect, it } from "vitest";
 import { runnerSetupPrompt } from "@/lib/runner";
-import { channelOf, discoverPrompt, emptyPart, fillInputs, mergeParts, parseAgentResult, pausesWhenBlocked, planAgents, platformPrompt, skipReason, summaryPrompt } from "@/lib/scan-agents";
+import { channelOf, discoverPrompt, emptyPart, fillInputs, mergeParts, nextReady, parseAgentResult, pausesWhenBlocked, planAgents, platformPrompt, skipReason, summaryPrompt } from "@/lib/scan-agents";
 import { parseCriteria } from "@/lib/sheets-parse";
 import { evaluateCriteria } from "@/lib/standard";
-import type { Client, FoundChannel } from "@/lib/types";
+import type { Client, FoundChannel, ScanAgent } from "@/lib/types";
 
 const criteria = parseCriteria([
   ["Mã", "Kênh", "Chỉ số", "Cách lấy dữ liệu tự động", "Yếu", "Trung bình", "Mạnh", "Ghi chú", "Nguồn"],
@@ -39,6 +39,42 @@ describe("chia việc", () => {
   });
 });
 
+describe("thứ tự chạy", () => {
+  const start = (agents: ScanAgent[], oneByOne = false) => {
+    const out: string[] = [];
+    for (let k = nextReady(agents, oneByOne); k; k = nextReady(agents, oneByOne)) {
+      agents.find((a) => a.key === k)!.state = "running";
+      out.push(k);
+    }
+    return out;
+  };
+  const plan = (...keys: string[]): ScanAgent[] => ["discover", ...keys, "summary"].map((key) => ({ key, state: "waiting" }));
+  const done = (agents: ScanAgent[], key: string, state: ScanAgent["state"] = "done") => void (agents.find((a) => a.key === key)!.state = state);
+
+  it("nhóm không cần tài khoản chạy cùng lúc, mạng xã hội lần lượt, tổng hợp sau cùng", () => {
+    const a = plan("maps", "website", "facebook", "instagram", "tiktok", "ota", "google", "seo");
+    expect(start(a)).toEqual(["discover"]);
+    done(a, "discover");
+    expect(start(a)).toEqual(["maps", "website", "facebook", "ota", "google", "seo"]);
+    done(a, "maps");
+    expect(start(a)).toEqual([]);
+    done(a, "facebook", "failed");
+    expect(start(a)).toEqual(["instagram"]);
+    for (const k of ["website", "ota", "google", "seo", "instagram"]) done(a, k);
+    expect(start(a)).toEqual(["tiktok"]);
+    done(a, "tiktok");
+    expect(start(a)).toEqual(["summary"]);
+  });
+  it("admin chọn từng agent một thì không chạy cùng lúc", () => {
+    const a = plan("maps", "website");
+    for (const k of ["discover", "maps", "website", "summary"]) {
+      expect(start(a, true)).toEqual([k]);
+      done(a, k);
+    }
+    expect(start(a, true)).toEqual([]);
+  });
+});
+
 describe("lệnh từng agent", () => {
   it("agent tìm kênh có thông tin sale đưa, không mở Tripadvisor", () => {
     const p = discoverPrompt(client(), "agency", ["tiktok"]);
@@ -48,7 +84,9 @@ describe("lệnh từng agent", () => {
     const p = platformPrompt("facebook", client(), criteria, "agency", [FB]);
     for (const s of ["Link cần đọc: https://facebook.com/quanmau", "- FB-FREQ", "- FB-ADS", "skill doc-facebook"]) expect(p).toContain(s);
     expect(p).not.toMatch(/- (MAP|IG|TT|TRIP)-|doc-instagram|chưa chắc đúng khách/);
-    expect(platformPrompt("maps", client(), criteria, "agency", [])).toContain("skill check-google-maps-thuong-hieu");
+    const maps = platformPrompt("maps", client(), criteria, "agency", []);
+    for (const s of ["skill check-google-maps-thuong-hieu", "mở một thẻ mới cho riêng bạn", "Không mở Facebook, Instagram, TikTok"]) expect(maps).toContain(s);
+    expect(p).not.toContain("Không mở Facebook");
   });
   it("kênh chưa chắc thì dặn đối chiếu trước; link sale nhập luôn thắng", () => {
     const unsure = { ...FB, sure: false };
@@ -64,9 +102,9 @@ describe("lệnh từng agent", () => {
     expect(p).toContain("- MAP-REV (Google Maps) Số review: 62. Mức Yếu");
     expect(p).not.toContain("FB-FREQ");
   });
-  it("lệnh cài đặt giao từng sub agent, không song song, có đường lùi", () => {
+  it("lệnh cài đặt chạy nhiều sub agent cùng lúc, mạng xã hội lần lượt, có đường lùi", () => {
     const p = runnerSetupPrompt("https://app.test/runner");
-    for (const s of ["sub agent mới", "không chạy song song", "bạn tự làm", "ĐÃ NHẬN KẾT QUẢ", "bi_chan"]) expect(p).toContain(s);
+    for (const s of ["sub agent mới", "cùng lúc", "lần lượt từng cái", "bạn tự làm từng khung một", "ĐÃ NHẬN KẾT QUẢ", "bi_chan"]) expect(p).toContain(s);
   });
 });
 
