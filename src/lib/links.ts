@@ -22,9 +22,9 @@ export interface LinkRow {
   channel: ChannelKey | null;
 }
 
-const onHost = (host: string, ...domains: string[]) => domains.some((d) => host === d || host.endsWith(`.${d}`));
+export const onHost = (host: string, ...domains: string[]) => domains.some((d) => host === d || host.endsWith(`.${d}`));
 /** Trang mạng xã hội, sàn và link rút gọn không phải website riêng của khách. */
-const NOT_WEBSITE = ["youtube.com", "youtu.be", "zalo.me", "shopee.vn", "lazada.vn", "linkedin.com", "threads.net", "threads.com", "x.com", "twitter.com", "linktr.ee", "bit.ly", "tinyurl.com", "goo.gl", "google.com", "google.com.vn", "foody.vn", "traveloka.com", "airbnb.com"];
+export const NOT_WEBSITE = ["youtube.com", "youtu.be", "zalo.me", "shopee.vn", "lazada.vn", "linkedin.com", "threads.net", "threads.com", "x.com", "twitter.com", "linktr.ee", "bit.ly", "tinyurl.com", "goo.gl", "google.com", "google.com.vn", "foody.vn", "traveloka.com", "airbnb.com"];
 
 export function detectChannel(value: string): ChannelKey | null {
   if (/^\d{10}(-\d{3})?$/.test(value)) return "taxCode";

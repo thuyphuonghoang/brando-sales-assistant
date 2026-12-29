@@ -50,7 +50,15 @@ Chạy một test: `npx vitest run tests/unit -t "tính tiền"` hoặc `npm run
 3. Mở **Claude trên PC** trong app, bấm **Sao chép lệnh cài đặt**, dán vào Claude Desktop. Lệnh tạo lịch 5 phút một lần; làm xong một yêu cầu thì 1 phút sau xem tiếp, hết việc thì chờ lượt 5 phút sau.
 4. Chạy thử một lượt và cho phép luôn ở các câu hỏi quyền.
 
-Quá 15 phút không thấy Claude xem Hàng chờ thì app báo cho cả đội. Yêu cầu chạy quá 2 giờ được đóng là "Không quét được". Admin tạm dừng ở cùng trang. Khi PC dừng, người chạy vẫn làm tay ở **Hàng chờ**. Muốn đổi sang cách chạy khác (Claude API, gói khác), chỉ cần thay bên gọi `POST /api/runner/check` và `POST /api/scan-queue/[rid]/result`, 5 bước không phải sửa.
+Mỗi khách được quét bằng nhiều sub agent, app giao lần lượt từng agent một:
+
+1. **Tìm kênh**: từ link hoặc thông tin sale đưa, tìm mọi kênh của thương hiệu.
+2. **Mỗi nền tảng một agent** (Google Maps, website, Facebook, Instagram, TikTok, Booking và Agoda, Google và báo chí, Ahrefs và Semrush): dùng skill riêng, chỉ đọc tiêu chí của nền tảng đó. Chỉ chạy nền tảng có tiêu chí trong Bộ chuẩn của team; thêm tiêu chí vào sheet là agent đó tự chạy. Không thấy kênh thì bỏ qua và ghi lý do.
+3. **Tổng hợp**: viết nhận định và 3 vấn đề từ các số đã đọc, rồi app gộp thành kết quả ở Bước 2.
+
+Một agent hỏng thì các agent khác vẫn chạy. Nền tảng chặn thì app tự tạm ngừng nền tảng đó và báo admin. Đổi lệnh cài đặt thì phải dán lại vào Claude Desktop.
+
+Quá 15 phút không thấy Claude xem Hàng chờ thì app báo cho cả đội. Yêu cầu quá 2 giờ không có tiến triển được đóng là "Không quét được". Admin tạm dừng ở cùng trang. Khi PC dừng, người chạy vẫn làm tay ở **Hàng chờ**. Muốn đổi sang cách chạy khác (Claude API, gói khác), chỉ cần thay bên gọi `POST /api/runner/check` và `POST /api/scan-queue/[rid]/agent`, 5 bước không phải sửa.
 
 ## Định dạng Google Sheets
 

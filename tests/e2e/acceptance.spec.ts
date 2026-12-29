@@ -1,5 +1,6 @@
 // Tiêu chí nghiệm thu (SPEC mục 9). Chạy: npm run test:e2e
 import { expect, test } from "@playwright/test";
+import { FieldValue } from "firebase-admin/firestore";
 import { formatVnd } from "@/lib/pricing";
 import { allowedNumberSet, findDisallowedNumbers } from "@/lib/stats-guard";
 import type { AssessmentDoc, PriceItem, Quote, StatItem } from "@/lib/types";
@@ -500,6 +501,73 @@ test("10. Admin theo dõi luồng dữ liệu: Claude trên PC nhận việc, g�
   await admin.context().close();
 });
 
+/** Thêm tiêu chí Facebook, Instagram vào Bộ chuẩn đã đồng bộ, để có agent mạng xã hội. Lần đồng bộ sau trả lại như cũ. */
+const addSocialCriteria = () =>
+  db.collection("catalog").doc("packages").update({
+    criteria: FieldValue.arrayUnion(
+      ...[["FB-FREQ", "Facebook"], ["IG-FREQ", "Instagram"]].map(([code, channel]) => ({ code, channel, label: "Tần suất đăng bài", how: "", weak: "< 3", mid: "3 - 5", strong: "> 5", note: "" })),
+    ),
+  });
+
+test("10b. Nền tảng chặn: giữ số đã đọc, tạm ngừng nền tảng, báo admin; không agent nào đọc được số thì giữ kết quả cũ", async ({ page, browser }) => {
+  await syncAsAdmin(browser);
+  await addSocialCriteria();
+  await login(page, "sales1@brando.vn", "Sales Một");
+  const id = await createClient(page, unique("Khách Chặn"));
+  await db.collection("clients").doc(id).update({ inputs: { fanpage: "https://facebook.com/chan" }, serviceTeam: "agency" });
+  const admin = await newUserPage(browser, "admin@brando.vn", "Quản Trị");
+  const post = async (url: string, data: unknown = {}) => (await admin.request.post(url, { data })).json();
+  const paused = async () => ((await db.collection("config").doc("scan").get()).get("pausedPlatforms") ?? []) as string[];
+  const start = async () => {
+    for (const d of (await db.collection("scanQueue").where("status", "in", ["waiting", "running"]).get()).docs) await d.ref.update({ status: "cancelled" });
+    const { id: rid } = await (await page.request.post(`/api/clients/${id}/scan`, { data: { kind: "scan" } })).json();
+    return rid as string;
+  };
+  try {
+    let rid = await start();
+    let r = await post("/api/runner/check");
+    expect(r).toMatchObject({ state: "job", request: { id: rid }, agent: { key: "discover", index: 1 } });
+    // Sale không nộp thay được; kết quả của agent khác bị từ chối.
+    expect((await page.request.post(`/api/scan-queue/${rid}/agent`, { data: { agent: "discover", text: "{}" } })).status()).toBe(403);
+    expect((await admin.request.post(`/api/scan-queue/${rid}/agent`, { data: { agent: "facebook", text: "{}" } })).status()).toBe(409);
+    r = await post(`/api/scan-queue/${rid}/agent`, { agent: "discover", text: JSON.stringify({ kenh: [] }) });
+    const seen: string[] = [];
+    while (r.state === "job") {
+      const key = r.agent.key as string;
+      seen.push(key);
+      const text =
+        key === "facebook"
+          ? { chi_so: [], bi_chan: "CHAN-XYZ" }
+          : key === "summary"
+            ? { nhan_dinh: "ok", van_de: [] }
+            : { chi_so: [{ ma: key === "maps" ? "MAP-REV" : (r.prompt.match(/^- ([A-Z]+-[A-Z-]+) \(/m) ?? [])[1], gia_tri: 5 }] };
+      r = await post(`/api/scan-queue/${rid}/agent`, { agent: key, text: JSON.stringify(text) });
+    }
+    expect(r).toMatchObject({ state: "done" });
+    expect(seen).toContain("facebook");
+    expect(seen).not.toContain("instagram"); // không tìm thấy kênh thì không giao
+    expect(await paused()).toContain("facebook");
+    const scan = (await db.collection("clients").doc(id).get()).get("scan");
+    expect(scan.values["MAP-REV"].num).toBe(5);
+    expect(JSON.stringify(scan.unknown)).toContain("CHAN-XYZ");
+    expect((await db.collection("clients").doc(id).collection("scanRuns").doc(rid).get()).get("parts")).toBeUndefined();
+
+    // Lượt sau hỏng hết: Facebook đang tạm ngừng nên không được giao, kết quả cũ còn nguyên.
+    rid = await start();
+    r = await post("/api/runner/check");
+    while (r.state === "job") {
+      expect(r.agent.key).not.toBe("facebook");
+      r = await post(`/api/scan-queue/${rid}/agent`, { agent: r.agent.key, fail: "Mất mạng" });
+    }
+    expect(r.error).toContain("Mất mạng");
+    expect((await db.collection("scanQueue").doc(rid).get()).get("status")).toBe("failed");
+    expect((await db.collection("clients").doc(id).get()).get("scan.values.MAP-REV.num")).toBe(5);
+  } finally {
+    await db.collection("config").doc("scan").set({ pausedPlatforms: [] }, { merge: true });
+    await admin.context().close();
+  }
+});
+
 test("11. Đi hết 5 bước: dán link → Claude trên PC quét → kiểm → mục tiêu → giải pháp → báo giá → khách băn khoăn → soạn lại → chốt", async ({ page, browser }) => {
   test.setTimeout(180_000);
   const shot = async (p: typeof page, name: string) => {
@@ -509,6 +577,7 @@ test("11. Đi hết 5 bước: dán link → Claude trên PC quét → kiểm �
     await p.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true });
   };
   await syncAsAdmin(browser);
+  await addSocialCriteria();
   await page.setViewportSize({ width: 1280, height: 800 });
   await login(page, "sales1@brando.vn", "Sales Một");
   // Hàng chờ của các bài thử trước không được chen vào.
@@ -545,21 +614,48 @@ test("11. Đi hết 5 bước: dán link → Claude trên PC quét → kiểm �
   await pc.getByLabel("Kết quả", { exact: true }).fill("không phải JSON");
   await pc.getByRole("button", { name: "Nộp kết quả" }).click();
   await expect(pc.getByTestId("runner-errors")).toContainText("LỖI");
-  await pc.getByLabel("Kết quả", { exact: true }).fill(
-    JSON.stringify({
-      khach: "Tiệm Khác Hẳn",
-      chi_so: [
-        { ma: "MAP-REV", gia_tri: 62 },
-        { ma: "MAP-NAME", gia_tri: "Không vi phạm" },
-        { ma: "AREA", gia_tri: "khu dân cư local" },
-      ],
-      khong_ro: [{ ma: "TRIP-REV", ly_do: "Chưa có hồ sơ" }],
-      nhan_dinh: "NHANDINH-NOIBO",
-      van_de: [],
-      can_sale_xac_nhan: ["Có hai Fanpage gần giống tên"],
-    }),
-  );
-  await pc.getByRole("button", { name: "Nộp kết quả" }).click();
+  // Từng sub agent một: tìm kênh trước, rồi mỗi nền tảng chỉ nhận tiêu chí của mình, cuối cùng tổng hợp.
+  const submitAgent = async (label: string, result: unknown) => {
+    await expect(pc.getByTestId("runner-title")).toContainText(`: ${label}`);
+    await pc.getByLabel("Kết quả", { exact: true }).fill(JSON.stringify(result));
+    await pc.getByRole("button", { name: "Nộp kết quả" }).click();
+  };
+  await submitAgent("Tìm kênh", {
+    agent: "discover",
+    khach: "Tiệm Khác Hẳn",
+    kenh: [
+      { nen_tang: "website", link: "https://quancomnha.vn", khop: "Link ở Fanpage", chac_chan: true },
+      { nen_tang: "instagram", link: "https://www.instagram.com/quancomnha", khop: "Chỉ trùng tên", chac_chan: false },
+    ],
+    can_sale_xac_nhan: ["Có hai Fanpage gần giống tên"],
+  });
+  await expect(pc.getByTestId("runner-title")).toContainText(": Google Maps");
+  await expect(pc.getByTestId("runner-prompt")).toContainText("- MAP-REV");
+  await expect(pc.getByTestId("runner-prompt")).not.toContainText("- FB-");
+  await expect(page.getByTestId("agent-discover")).toHaveAttribute("data-state", "done");
+  await expect(page.getByTestId("agent-maps")).toHaveAttribute("data-state", "running");
+  await shot(pc, "agent-tren-pc");
+  // Tải lại trang giữa chừng vẫn làm tiếp đúng agent đang dở.
+  await pc.reload();
+  await pc.getByRole("button", { name: "Xem Hàng chờ" }).click();
+  await submitAgent("Google Maps", {
+    agent: "maps",
+    chi_so: [
+      { ma: "MAP-REV", gia_tri: 62 },
+      { ma: "MAP-NAME", gia_tri: "Không vi phạm" },
+      { ma: "AREA", gia_tri: "khu dân cư local" },
+    ],
+  });
+  // Agent nền tảng còn lại hỏng thì vẫn tới agent tổng hợp.
+  for (const label of ["Facebook", "Instagram"]) {
+    await expect(pc.getByTestId("runner-title")).toContainText(`: ${label}`);
+    await pc.getByLabel("Lý do không quét được").fill("Trang không tải");
+    await pc.getByRole("button", { name: "Không quét được" }).click();
+  }
+  await expect(page.getByTestId("agent-facebook")).toHaveAttribute("data-state", "failed");
+  await expect(page.getByTestId("agent-summary")).toHaveAttribute("data-state", "running");
+  await shot(page, "2-tien-do-agent");
+  await submitAgent("Tổng hợp", { agent: "summary", nhan_dinh: "NHANDINH-NOIBO", van_de: [] });
   await expect(pc.getByTestId("runner-title")).toHaveText("ĐÃ NHẬN KẾT QUẢ");
   const state = (await db.collection("config").doc("runner").get()).data()!;
   expect(state.nextCheckAt - state.lastDoneAt).toBe(60_000);
@@ -577,9 +673,15 @@ test("11. Đi hết 5 bước: dán link → Claude trên PC quét → kiểm �
   await at(2).getByRole("checkbox", { name: "Có hai Fanpage gần giống tên" }).click();
   await expect(at(2).getByTestId("confirm-brand-ok")).toBeDisabled(); // Claude ghi tên khách khác, sale phải kiểm
   await at(2).getByRole("checkbox", { name: /Tiệm Khác Hẳn/ }).click();
+  await at(2).getByRole("checkbox", { name: /instagram\.com\/quancomnha/ }).click();
+  await expect(at(2).getByTestId("found-channels")).toContainText("Link ở Fanpage");
   await shot(page, "2-ket-qua-cho-kiem");
   await at(2).getByTestId("confirm-brand-ok").click();
   await expect(at(2).getByTestId("confirm-brand")).toHaveCount(0);
+  // Kênh chắc đúng được điền vào ô link còn trống, kênh chưa chắc thì không.
+  const inputs = (await db.collection("clients").doc(id).get()).get("inputs");
+  expect(inputs).toMatchObject({ website: "https://quancomnha.vn", fanpage: "facebook.com/quancomnha" });
+  expect(inputs.instagram).toBeUndefined();
   await expect(at(2).getByTestId("result-MAP-REV")).toContainText("Yếu");
   await shot(page, "2-ket-qua");
 

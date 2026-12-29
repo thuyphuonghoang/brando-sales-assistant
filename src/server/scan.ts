@@ -1,9 +1,12 @@
 import "server-only";
+import { FieldValue } from "firebase-admin/firestore";
+import { RUNNER } from "@/lib/runner";
+import { SCAN_PLATFORMS } from "@/lib/scan";
 import { canRun, isOpen } from "@/lib/scan-queue";
-import type { AppUser, Client, RunnerState, ScanConfig, ScanRequest } from "@/lib/types";
+import type { AppUser, Client, RunnerState, ScanConfig, ScanRequest, ScanResult } from "@/lib/types";
 import { HttpError, loadClientTeam } from "./auth";
 import { adminDb } from "./firebase-admin";
-import { logActivity } from "./mail";
+import { logActivity, sendMail } from "./mail";
 
 /**
  * Yêu cầu quét đang chạy và hồ sơ khách của nó, cho người chạy cố định. Người chạy không cần là người phụ trách khách:
@@ -70,4 +73,56 @@ export async function adminRecipients(): Promise<string[]> {
     .map((d) => d.data() as AppUser)
     .filter((u) => u.active && u.approved !== false && u.email)
     .map((u) => u.email);
+}
+
+/** Lưu kết quả quét vào hồ sơ khách và đóng yêu cầu. auto = Claude trên PC tự nộp, sale phải xác nhận rồi mới dùng. */
+export async function saveScan(
+  user: AppUser,
+  request: ScanRequest,
+  o: { result: Omit<ScanResult, "team" | "requestId" | "pastedAt" | "pastedBy" | "pastedByName">; warnings: string[]; raw: string; auto: boolean },
+): Promise<void> {
+  const now = Date.now();
+  const by = { pastedAt: now, pastedBy: user.uid, pastedByName: user.displayName };
+  const scan: ScanResult = { ...o.result, team: request.serviceTeam, requestId: request.id, ...by, auto: o.auto };
+  const db = adminDb();
+  const client = db.collection("clients").doc(request.clientId);
+  const batch = db.batch();
+  batch.update(client, { scan, updatedAt: now });
+  batch.update(db.collection("scanQueue").doc(request.id), { status: "done", finishedAt: now, note: o.warnings.length ? o.warnings.join(" ") : null });
+  // Khối gốc Claude trả về, chỉ admin xem (qua /api/admin/flow/...), để đối chiếu với số đã lưu.
+  batch.set(client.collection("scanRuns").doc(request.id), { raw: o.raw, ...by });
+  await batch.commit();
+  if (o.auto) await saveRunnerState({ lastDoneAt: now, nextCheckAt: now + RUNNER.afterDoneMs });
+  await logActivity(
+    request.clientId,
+    user.uid,
+    user.displayName,
+    `${o.auto ? "Claude trên PC nộp kết quả" : "Dán kết quả Claude quét"}: ${Object.keys(scan.values).length} chỉ số, ${Object.keys(scan.unknown).length} mục không rõ`,
+  );
+}
+
+/** Báo admin sắp chạm giới hạn, hoặc một nền tảng chặn. Rủi ro kèm nền tảng thì tạm ngừng nền tảng đó tới khi admin bật lại. */
+export async function raiseAlert(user: AppUser, body: { kind: "limit" | "risk"; platform?: string; note: string }): Promise<{ paused: boolean; mailed: number }> {
+  const label = SCAN_PLATFORMS.find((p) => p.key === body.platform)?.label;
+  const pause = body.kind === "risk" && !!body.platform;
+
+  if (pause) {
+    await adminDb().collection("config").doc("scan").set(
+      { pausedPlatforms: FieldValue.arrayUnion(body.platform), updatedAt: Date.now(), updatedBy: user.uid },
+      { merge: true },
+    );
+  }
+  await adminDb().collection("scanAlerts").add({ ...body, by: user.uid, byName: user.displayName, paused: pause, at: Date.now() });
+
+  const subject = body.kind === "limit" ? "Claude trên PC quét sắp chạm giới hạn dùng" : `Rủi ro khi quét${label ? `: ${label}` : ""}`;
+  const lines = [
+    `${user.displayName} báo từ Hàng chờ quét lúc ${new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}.`,
+    body.kind === "limit"
+      ? "Tài khoản Claude của người chạy sắp chạm giới hạn dùng. Các yêu cầu sau có thể phải chờ tới khi giới hạn mở lại."
+      : `${label ? `${label} đã được tạm ngừng cho mọi yêu cầu sau. ` : ""}Kiểm tra tài khoản quét trên PC trước khi bật lại ở trang Quản trị.`,
+    ...(body.note ? [`Ghi chú: ${body.note}`] : []),
+  ];
+  const to = await adminRecipients();
+  await sendMail(to, subject, lines, pause ? "/admin" : "/queue");
+  return { paused: pause, mailed: to.length };
 }
