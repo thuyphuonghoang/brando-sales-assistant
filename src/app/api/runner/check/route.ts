@@ -6,11 +6,11 @@ import { adminDb } from "@/server/firebase-admin";
 import { handle } from "@/server/http";
 import { logActivity } from "@/server/mail";
 import { loadScanConfig, saveRunnerState } from "@/server/scan";
-import { nextAgent, type AgentDone, type AgentJob } from "@/server/scan-agents";
+import { handOut, type AgentDone, type AgentJob } from "@/server/scan-agents";
 
 export type RunnerCheck =
   | { state: "idle" | "paused" | "busy"; nextCheckAt: number }
-  | { state: "job"; request: Pick<ScanRequest, "id" | "kind" | "clientName">; agent?: undefined; prompt: string }
+  | { state: "job"; request: Pick<ScanRequest, "id" | "kind" | "clientName">; agents?: undefined; prompt: string }
   | AgentJob
   | AgentDone;
 
@@ -67,7 +67,7 @@ export const POST = handle(async (): Promise<RunnerCheck> => {
   const client = { ...(c.data() as Client), id: c.id };
   await saveRunnerState({ lastCheckAt: now });
   if (fresh) await logActivity(client.id, user.uid, user.displayName, "Claude trên PC nhận yêu cầu");
-  if (r.kind === "scan") return nextAgent(user, r.id);
+  if (r.kind === "scan") return handOut(user, r.id, true);
   const prompt = buildQuestionPrompt(client, r, config.pausedPlatforms);
   return { state: "job", request: { id: r.id, kind: r.kind, clientName: r.clientName }, prompt };
 });

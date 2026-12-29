@@ -50,11 +50,13 @@ Chạy một test: `npx vitest run tests/unit -t "tính tiền"` hoặc `npm run
 3. Mở **Claude trên PC** trong app, bấm **Sao chép lệnh cài đặt**, dán vào Claude Desktop. Lệnh tạo lịch 5 phút một lần; làm xong một yêu cầu thì 1 phút sau xem tiếp, hết việc thì chờ lượt 5 phút sau.
 4. Chạy thử một lượt và cho phép luôn ở các câu hỏi quyền.
 
-Mỗi khách được quét bằng nhiều sub agent, app giao lần lượt từng agent một:
+Mỗi khách được quét bằng nhiều sub agent, app tự giao việc:
 
 1. **Tìm kênh**: từ link hoặc thông tin sale đưa, tìm mọi kênh của thương hiệu.
 2. **Mỗi nền tảng một agent** (Google Maps, website, Facebook, Instagram, TikTok, Booking và Agoda, Google và báo chí, Ahrefs và Semrush): dùng skill riêng, chỉ đọc tiêu chí của nền tảng đó. Chỉ chạy nền tảng có tiêu chí trong Bộ chuẩn của team; thêm tiêu chí vào sheet là agent đó tự chạy. Không thấy kênh thì bỏ qua và ghi lý do.
 3. **Tổng hợp**: viết nhận định và 3 vấn đề từ các số đã đọc, rồi app gộp thành kết quả ở Bước 2.
+
+Website, Google Maps, Google và báo chí, Booking và Agoda, Ahrefs và Semrush chạy cùng lúc. Facebook, Instagram, TikTok chạy lần lượt trong lúc nhóm kia vẫn chạy, để giảm rủi ro cho tài khoản. Các agent tranh nhau Chrome thì admin tắt **Chạy nhiều agent cùng lúc** ở trang Claude trên PC, không phải cài lại lệnh.
 
 Một agent hỏng thì các agent khác vẫn chạy. Nền tảng chặn thì app tự tạm ngừng nền tảng đó và báo admin. Đổi lệnh cài đặt thì phải dán lại vào Claude Desktop.
 
